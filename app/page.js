@@ -15,7 +15,7 @@ import { KINDS, TYPES, color, day, initials, money, pct, signed, today } from ".
 const RISKY = ["accion", "etf", "fibra", "cripto"];
 
 export default function Home() {
-  const { data, items, fx, error } = useApp();
+  const { data, items, fx, error, pricesAt } = useApp();
   const router = useRouter();
   const [view, setView] = useState("place");
   const [adding, setAdding] = useState(false);
@@ -45,7 +45,7 @@ export default function Home() {
             <label><input type="radio" name="view" checked={view === "place"} onChange={() => setView("place")} /><span>Dónde está</span></label>
             <label><input type="radio" name="view" checked={view === "type"} onChange={() => setView("type")} /><span>En qué está</span></label>
           </div>
-          {missing > 0 && <p className="note bad" role="alert">No tenemos el tipo de cambio ahora. El total no incluye tus cuentas en dólares.</p>}
+          {missing > 0 && <p className="note bad" role="alert">No tenemos el tipo de cambio ahora. El total no incluye tus inversiones en dólares.</p>}
           {g?.partial > 0 && <p className="fine">Tu ganancia no incluye {g.partial === 1 ? "una cuenta" : `${g.partial} cuentas`} sin costo registrado.</p>}
         </section>
         <div className="stack" style={{ gap: 28 }}>
@@ -58,7 +58,7 @@ export default function Home() {
                   {i.gain !== null ? <small className={i.gain < 0 ? "down" : "up"}>{signed(i.gain, i.account.currency)}</small> : mxn > 0 && i.value > 0 && <small>{((toMxn(i) / mxn) * 100).toFixed(1)}% del total</small>}</span>
                 <Icon n="next" className="chev" /></Link></li>); })}</ul>
             : <ul className="card rows">{typed.map((t) => <li key={t.id} className="row" style={{ minHeight: 54 }}><i className="dot" style={{ "--k": t.color }} /><span className="grow">{t.name}</span><span className="end"><b>{t.text}</b><small>{((t.value / mxn) * 100).toFixed(1)}%</small></span></li>)}</ul>}
-            {fx && items.some((i) => i.account.currency === "USD" || i.assets.some((a) => a.live)) && <p className="fine">Dólar a {money(fx)}. <a href="https://www.exchangerate-api.com" rel="noreferrer" target="_blank">Rates By Exchange Rate API</a></p>}
+            {fx && items.some((i) => i.account.currency === "USD" || i.assets.some((a) => a.live || a.currency === "USD")) && <p className="fine">{pricesAt && `Precios de las ${new Date(pricesAt).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}, se actualizan cada 20 minutos.`} Dólar a {money(fx)}. <a href="https://www.exchangerate-api.com" rel="noreferrer" target="_blank">Rates By Exchange Rate API</a></p>}
           </section>
           {alerts.length > 0 && <section className="sec"><h2>Fechas de tus seguros</h2><ul className="card rows">{alerts.map((a) => <li key={a.policy.id + a.label}><Link className="row" href={`/cuenta/${a.policy.account_id}`}><span className="grow"><b>{items.find((i) => i.account.id === a.policy.account_id)?.account.name}</b><small className={a.overdue ? "down" : ""}>{a.label} {a.overdue ? "pasó el" : "el"} {day(a.date)}</small></span><Icon n="next" className="chev" /></Link></li>)}</ul></section>}
           {Profile()}

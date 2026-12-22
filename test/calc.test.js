@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { breakdown, byType, holding, summarize, total, upcoming } from "../lib/calc.js";
 import { evaluate, QUESTIONS, reviewDate } from "../lib/profile.js";
 import { totalGain } from "../lib/calc.js";
+import { merge, slot } from "../lib/quotes.js";
 
 let n = 0;
 const at = (d, h = 10) => `${d}T${h}:00:00.${String(++n).padStart(6, "0")}+00:00`;
@@ -60,7 +61,7 @@ test("seguro: solo cuenta el valor de rescate", () => {
   assert.equal(summarize(acc("seguro"), [], [], { insured_amount: "3000000" }).value, 0);
 });
 test("total en pesos, por tipo y aviso sin tipo de cambio", () => {
-  const i = [{ account: acc("bolsa", "USD"), value: 100, assets: [{ asset_type: "accion", value: 70 }], rest: { value: 30 } }, { account: acc("ahorro"), value: 50, assets: [], rest: { value: 50 } }];
+  const i = [{ account: acc("bolsa", "USD"), value: 100, assets: [{ asset_type: "accion", value: 70, worth: 70 }], rest: { value: 30 } }, { account: acc("ahorro"), value: 50, assets: [], rest: { value: 50 } }];
   assert.deepEqual(total(i, 17), { mxn: 1750, missing: 0 }); assert.deepEqual(total(i, null), { mxn: 50, missing: 1 });
   assert.deepEqual(byType(i, 17), { accion: 1190, sin: 510, ahorro: 50 });
 });
@@ -91,4 +92,21 @@ test("revision a seis meses, tambien en fin de mes", () => {
 test("vencimientos", () => {
   const u = upcoming([{ renews_on: "2027-01-10", matures_on: "2040-01-01" }, { renews_on: "2026-12-01" }], "2026-12-22");
   assert.deepEqual(u.map((x) => [x.date, x.overdue]), [["2026-12-01", true], ["2027-01-10", false]]);
+});
+
+test("activo en dolares dentro de cuenta en pesos", () => {
+  const usd = { ...A, currency: "USD", unit: 250 };
+  const t = [tx("saldo_inicial", 800, "2026-01-01", { ...a, quantity: "4" }), tx("saldo_inicial", 900, "2026-01-01")], s = [snap(800, "2026-01-01", a), snap(1000, "2026-01-01")];
+  const r = summarize(acc("bolsa"), t, s, null, [usd], 20);
+  assert.equal(r.assets[0].value, 1000); assert.equal(r.assets[0].worth, 20000); assert.equal(r.assets[0].gain, 200);
+  assert.equal(r.value, 21000); assert.equal(r.invested, 16900); assert.equal(r.gain, 4100);
+  const no = summarize(acc("bolsa"), t, s, null, [usd], null);
+  assert.equal(no.value, 1000); assert.equal(no.missing, 1); assert.equal(no.gain, null); assert.equal(total([{ account: acc("bolsa"), ...no }], null).missing, 1);
+});
+test("activo en pesos dentro de cuenta en dolares", () => {
+  assert.equal(summarize(acc("bolsa", "USD"), [], [snap(200, "2026-01-01", a)], null, [{ ...A, currency: "MXN" }], 20).value, 10);
+});
+test("precios: mismo periodo de 20 minutos y conserva el ultimo", () => {
+  const t0 = 20 * 60000 * 1000; assert.equal(slot(t0), slot(t0 + 1199999)); assert.equal(slot(t0) + 1, slot(t0 + 1200000));
+  assert.deepEqual(merge({ us: { A: { price: 1 } }, cripto: {}, at: 5 }, { us: { A: null, B: { price: 2 } }, cripto: {}, at: 9 }), { us: { A: { price: 1 }, B: { price: 2 } }, cripto: {}, at: 9 });
 });

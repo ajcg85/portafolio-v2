@@ -12,8 +12,8 @@ http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d).on('end',async()=>{
   return p=='logout'?send(204):uid(q)?send(200,{id:uid(q)}):send(401,{})}
  const c=await pool.connect();try{await c.query('begin');const me=uid(q);await c.query('set local role '+(me?'authenticated':'anon'));await c.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:me})]);
   const t=u.pathname.slice(9);let out;
-  if(t.startsWith('rpc/')){const k=Object.keys(j||{});out=(await c.query(`select public.${id(t.slice(4))}(${k.map((x,i)=>`${id(x)}=>$${i+1}`)}) v`,k.map(x=>j[x]&&typeof j[x]=='object'?JSON.stringify(j[x]):j[x]))).rows[0].v}
-  else{const F=[...P].filter(([k])=>!['select','order','offset','limit','on_conflict','columns'].includes(k));const v=[];const w=F.length?' where '+F.map(([k,x])=>`${id(k)}=$${v.push(x.replace('eq.',''))}`).join(' and '):'';
+  if(t.startsWith('rpc/')){const k=Object.keys(j||{});out=(await c.query(`select public.${id(t.slice(4))}(${k.map((x,i)=>`${id(x)}=>$${i+1}`)}) v`,k.map(x=>x!='p_ids'&&j[x]&&typeof j[x]=='object'?JSON.stringify(j[x]):j[x]))).rows[0].v}
+  else{const F=[...P].filter(([k])=>!['select','order','offset','limit','on_conflict','columns'].includes(k));const v=[];const w=F.length?' where '+F.map(([k,x])=>x=='is.null'?`${id(k)} is null`:x.startsWith('in.(')?`${id(k)}::text=any($${v.push(x.slice(4,-1).split(',').map(y=>y.replace(/"/g,'')))})`:`${id(k)}=$${v.push(x.replace('eq.',''))}`).join(' and '):'';
    if(q.method=='GET')out=(await c.query(`select row_to_json(x) j from (select * from public.${id(t)}${w} order by ${P.get('order').split(',').map(o=>id(o.split('.')[0]))} offset ${+P.get('offset')} limit ${+P.get('limit')}) x`,v)).rows.map(x=>x.j);
    else if(q.method=='DELETE')await c.query(`delete from public.${id(t)}${w}`,v);
    else if(q.method=='PATCH'){const k=Object.keys(j);const s=k.map(x=>`${id(x)}=$${v.push(j[x])}`);await c.query(`update public.${id(t)} set ${s}${w}`,v)}

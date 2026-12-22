@@ -10,7 +10,7 @@ import AssetEditor, { blank, collect } from "./AssetEditor";
 import PolicyFields, { cleanPolicy, emptyPolicy } from "./PolicyFields";
 
 export default function AddAccount({ onClose }) {
-  const { data, reload } = useApp();
+  const { data, reload, setToast } = useApp();
   const router = useRouter();
   const [kind, setKind] = useState(null);
   const [inst, setInst] = useState(null);
@@ -32,13 +32,13 @@ export default function AddAccount({ onClose }) {
     if (got?.error) return setError(got.error);
     setBusy(true);
     try {
-      const { data: id, error } = await supabase.rpc("create_account", {
+      const { error } = await supabase.rpc("create_account", {
         p_institution_id: inst.id, p_name: f.name.trim(), p_kind: kind, p_currency: f.currency,
         p_contributed: plain && f.contributed !== "" ? Number(f.contributed) : null, p_value: plain && f.value !== "" ? Number(f.value) : null,
         p_as_of: today(), p_policy: seguro ? cleanPolicy(f.policy) : null, p_assets: detail ? got.items : null,
       });
       if (error) throw error;
-      await reload(); onClose(); router.push(`/cuenta/${id}`);
+      await reload(); onClose(); setToast(`Guardado en ${f.name.trim()}`); router.push("/");
     } catch (err) { setError(errorText(err)); setBusy(false); }
   };
 

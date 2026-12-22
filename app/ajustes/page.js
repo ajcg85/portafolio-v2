@@ -1,26 +1,29 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import Dock from "../../components/Dock";
 import { useApp } from "../../components/Provider";
 import { supabase, errorText } from "../../lib/supabase";
 import { today } from "../../lib/ui";
 
 export default function Settings() {
-  const { user, data } = useApp();
-  const [word, setWord] = useState("");
-  const [error, setError] = useState("");
-
+  const { user, data, reload, setToast } = useApp();
+  const router = useRouter();
   const download = () => {
     const { institutions, uid, ...mine } = data;
     const url = URL.createObjectURL(new Blob([JSON.stringify(mine, null, 2)], { type: "application/json" }));
     Object.assign(document.createElement("a"), { href: url, download: `portafolio-${today()}.json` }).click();
     URL.revokeObjectURL(url);
   };
-  const wipe = async (e) => {
-    e.preventDefault();
+  const clear = async () => {
+    const { error } = await supabase.from("accounts").delete().eq("user_id", user.id);
+    if (error) return errorText(error);
+    await reload(); setToast("Se borraron todas tus cuentas"); router.push("/");
+  };
+  const wipe = async () => {
     const { error } = await supabase.rpc("delete_my_account");
-    if (error) return setError(errorText(error));
+    if (error) return errorText(error);
     await supabase.auth.signOut({ scope: "local" });
   };
 
@@ -29,10 +32,17 @@ export default function Settings() {
       <main className="narrow stack">
         <section className="card stack"><div><h3>{data.profile.display_name}</h3><p className="hint">{user.email}</p></div><button className="btn" onClick={() => supabase.auth.signOut({ scope: "local" })}>Salir</button></section>
         <section className="card stack"><div><h3>Tus datos</h3><p className="hint">Descarga todo lo que has registrado.</p></div><button className="btn" onClick={download}>Descargar mis datos</button><p className="fine"><Link href="/privacidad">Privacidad</Link> <Link href="/terminos">Términos</Link></p></section>
-        <form className="card" onSubmit={wipe}><div><h3>Borrar mi usuario</h3><p className="hint">Se borran tu usuario, tus cuentas y todo el historial. No se puede deshacer.</p></div>
-          <label>Escribe BORRAR para confirmar<input value={word} onChange={(e) => setWord(e.target.value)} autoComplete="off" /></label>
-          {error && <p className="note bad" role="alert">{error}</p>}
-          <button className="btn danger" disabled={word !== "BORRAR"}>Borrar mi usuario</button></form>
+        <Danger title="Empezar de cero" text="Se borran todas tus cuentas, activos y movimientos. Conservas tu usuario y tu perfil. No se puede deshacer." action="Borrar todas mis cuentas" run={clear} />
+        <Danger title="Borrar mi usuario" text="Se borran tu usuario, tus cuentas y todo el historial. No se puede deshacer." action="Borrar mi usuario" run={wipe} />
       </main><Dock /></div>
   );
+}
+
+function Danger({ title, text, action, run }) {
+  const [word, setWord] = useState("");
+  const [error, setError] = useState("");
+  return <form className="card" onSubmit={async (e) => { e.preventDefault(); setError((await run()) || ""); }}><div><h3>{title}</h3><p className="hint">{text}</p></div>
+    <label>Escribe BORRAR para confirmar<input value={word} onChange={(e) => setWord(e.target.value)} autoComplete="off" /></label>
+    {error && <p className="note bad" role="alert">{error}</p>}
+    <button className="btn danger" disabled={word !== "BORRAR"}>{action}</button></form>;
 }

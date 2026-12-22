@@ -1,5 +1,5 @@
 // Cinco personas ficticias recorren la app. Precios y tipo de cambio simulados.
-const {chromium}=require('playwright');const B='http://localhost:3222',D=process.argv[2];let bad=0;const errs=[];
+const {chromium}=require('playwright');const B='http://localhost:3222',D=process.argv[2];let bad=0,homes=0;const errs=[];
 const PX={us:{AAPL:[200,1.2,'Apple Inc.'],VOO:[500,-.4,null]},cripto:{BTC:[100000,2,null],ETH:[3000,0,null]}};
 const ok=(n,c,x='')=>{if(!c)bad++;console.log((c?'OK    ':'FALLA ')+n+(c?'':'\n   >>> '+String(x).replace(/\n+/g,' | ').slice(0,900)))};
 (async()=>{const br=await chromium.launch();
@@ -8,11 +8,17 @@ const person=async(name,{vp={width:390,height:844},dark=false,pick=2,prices=true
  if(prices)await p.route('**/api/quotes?*',r=>{const q=new URL(r.request().url()).searchParams,o={};for(const m of['us','cripto'])o[m]=Object.fromEntries((q.get(m)||'').split(',').filter(Boolean).map(s=>[s,PX[m][s]?{price:PX[m][s][0],change:PX[m][s][1],name:PX[m][s][2]}:{price:0,change:null,name:null}]));return r.fulfill({json:o})});
  const T=()=>p.innerText('body');const has=async s=>{try{await p.waitForFunction(s=>document.body.innerText.includes(s),s,{timeout:4000});return true}catch{return false}};
  const see=async(n,...ss)=>{let m=[];for(const s of ss)if(!await has(s))m.push(s);const t=await T();ok(name+': '+n,!m.length&&!/NaN|undefined|Infinity/.test(t),'falta '+JSON.stringify(m)+' en '+t)};
- const S=p.locator('.sheet');const save=async()=>{await p.waitForFunction(()=>!document.querySelector('.sheet')?.innerText.includes('Buscando el precio'));await S.locator('form > button.primary').click()};const shut=()=>p.waitForSelector('.sheet',{state:'detached'});
+ const S=p.locator('.sheet');let cur='';
+ // Guardar debe llevar al inicio con un aviso. Despues se vuelve a entrar a la cuenta.
+ const save=async(stay)=>{await p.waitForFunction(()=>!document.querySelector('.sheet')?.innerText.includes('Buscando el precio'));const b=S.locator('form > button.primary');const l=await b.innerText(),t=await S.locator('header h2').innerText();if(l=='Guardar cuenta'||t=='Cambiar nombre')cur=await S.locator('label',{hasText:'Nombre'}).locator('input').first().inputValue();await b.click();
+  await p.waitForFunction(()=>!document.querySelector('.sheet')||document.querySelector('.sheet form > .note.bad[role=alert]'));if(await S.count())return;
+  try{await p.waitForURL(B+'/');await p.waitForSelector('.toast')}catch{ok(name+': guardar regresa al inicio ('+l+')',false,p.url()+(await p.innerText('body')));return}
+  homes++;if(!stay)await p.locator('main .row',{hasText:cur}).first().click().then(()=>p.waitForURL(/cuenta/))};
+ const shut=()=>p.waitForSelector('.sheet',{state:'detached'});
  const F=(l)=>S.locator('label',{hasText:l}).locator('input,select').first();
- const asset=async(t,n,q,v,c,mx)=>{await F('Tipo').selectOption({label:t});await S.locator('.asset .two input').first().fill(n);if(mx)await S.locator('.seg label',{hasText:'Empresa mexicana'}).click();if(q!=null)await S.locator('.asset > label input[type=number]').first().fill(q);if(v!=null)await F('¿Cuánto vale hoy?').fill(v);else await S.getByText('Vale hoy',{exact:true}).waitFor();if(c!=null)await F('¿Cuánto pusiste?').fill(c)};
+ const asset=async(t,n,q,v,c,mx,usd)=>{await F('Tipo').selectOption({label:t});if(usd!=null)await S.locator('.seg label',{hasText:usd?'Dólares':'Pesos'}).click();await S.locator('.asset .two input').first().fill(n);if(mx)await S.locator('.seg label',{hasText:'Empresa mexicana'}).click();if(q!=null)await S.locator('.asset > label input[type=number]').first().fill(q);if(v!=null)await F('¿Cuánto vale hoy?').fill(v);else await S.getByText('Vale hoy',{exact:true}).waitFor();if(c!=null)await F('¿Cuánto pusiste?').fill(c)};
  const next=()=>S.getByText('Agregar y poner otro').click();
- const start=async(k,i)=>{await p.goto(B);await p.waitForSelector('text=Hola');await p.locator('.plus').click();await S.locator('.pick',{hasText:k}).first().click();if(i)await S.locator('.pick',{hasText:i}).first().click()};
+ const start=async(k,i)=>{cur=i||'';await p.goto(B);await p.waitForSelector('text=Hola');await p.locator('.plus').click();await S.locator('.pick',{hasText:k}).first().click();if(i)await S.locator('.pick',{hasText:i}).first().click()};
  const mode=l=>S.locator('.seg label',{hasText:l}).click();const act=l=>p.locator('.acts button',{hasText:l}).click();
  const move=async(who,k,q,m)=>{await act('Registrar movimiento');if(who)await F('¿De qué activo?').selectOption({label:who});await S.locator('.seg label',{hasText:k}).click();if(q!=null)await F('¿Cuántos?').fill(q);await S.locator('.money input').fill(m);await save()};
  const quiz=async(f=()=>pick)=>{for(let i=0;i<12;i++){const o=p.locator('.opt');await p.getByText(`${i+1} de 12`).waitFor();const n=await o.count();await o.nth(Math.min(f(i),n-1)).click()}};
@@ -31,7 +37,7 @@ const person=async(name,{vp={width:390,height:844},dark=false,pick=2,prices=true
  await u.act('Actualizar valores');await u.see('solo pide lo manual','CEMEX','Los que tienen precio automático');ok('Ana: AAPL no se pide',!(await u.S.innerText()).includes('AAPL'));await u.S.locator('.x').last().click();await u.shut();await u.row('AAPL');await u.shot('a6',false);
  await u.start('Bolsa','E*Trade');await u.asset('Acción','AAPL','8.46',null,'1500');await u.save();await u.shut();await u.see('dolares','$1,692.00 USD','$200.00 USD');
  await u.start('Fondos','Actinver');for(const[n,v]of[['Acti 500','240000'],['ActiMed','70000']]){await u.asset('Fondo',n,null,v,String(v*0.9));await u.next()}await u.asset('Fondo','Acti IA',null,'41000');await u.save();await u.see('fondos','$351,000.00','Falta el costo','Has puesto','$216,000');
- await u.row('Acti IA');await u.S.getByText('Corregir datos o costo').click();await u.F('¿Cuánto pusiste al inicio?').fill('38000');await u.save();await u.shut();await u.see('agrega costo despues','+$3,000');
+ await u.row('Acti IA');await u.S.getByText('Corregir datos').click();await u.F('¿Cuánto pusiste al inicio?').fill('38000');await u.save();await u.shut();await u.see('agrega costo despues','+$3,000');
  await u.start('Afore','Afore SURA');await u.F('¿Cuánto vale hoy?').fill('200000');await u.save();await u.home();
  // 5x4000+4x10000+20000=80000 ; 1692x20=33840 ; 351000 ; 200000
  await u.see('patrimonio','$664,840','GBM','E*Trade','Tus plataformas','no incluye una cuenta');await u.shot('a4');const w=await u.p.evaluate(()=>document.documentElement.scrollWidth>innerWidth);ok('Ana: sin scroll horizontal',!w);
@@ -56,6 +62,20 @@ const person=async(name,{vp={width:390,height:844},dark=false,pick=2,prices=true
  await u.p.getByText('Cambiar nombre').click();await u.F('Nombre').fill('Broker principal');await u.save();await u.shut();await u.see('cambia nombre','Broker principal');
  await u.p.locator('summary').click();await u.see('historial','Alta: AAPL');await u.row('AAPL');await u.S.getByText('Borrar activo').click();await u.shut();await u.see('borrar activo','$0.00');
  await u.start('Otro');await u.F('Nombre').fill('Préstamo');await u.asset('Otro','A un amigo',null,'5000');await u.save();await u.see('otro','$5,000.00');await u.start('Ahorro','Klar');await u.mode('Solo el total');await u.F('¿Cuánto vale hoy?').fill('7000');await u.save();await u.move(null,'Retiro',null,'2000');await u.shut();await u.see('cuenta simple','$5,000.00');
- await u.home();await u.see('patrimonio 30000+5000+5000','$40,000','Renovación el 30 dic 2026');await u.p.goto(B+'/ajustes');await u.shot('s1');await u.p.fill('[autocomplete=off]','BORRAR');await u.p.click('button.danger');await u.see('borra usuario','Entra a tu portafolio')}
+ await u.home();await u.see('patrimonio 30000+5000+5000','$40,000','Renovación el 30 dic 2026');await u.p.goto(B+'/ajustes');await u.shot('s1');await u.p.locator('[autocomplete=off]').last().fill('BORRAR');await u.p.locator('button.danger').last().click();await u.see('borra usuario','Entra a tu portafolio')}
+{ // 6. Lo que reporto Alberto: dolares en GBM, fondos en la plataforma equivocada, borrar parte o todo
+ const u=await person('Fer');await u.enter();const pick=n=>u.p.locator('.holding',{hasText:n}).click(),tool=n=>u.p.locator('.tools button',{hasText:n}).click();
+ await u.start('Bolsa','GBM');await u.asset('Acción','AAPL','10',null,'1500',false,true);await u.see('precio en dolares','Vale hoy','$2,000.00 USD');await u.shot('f1',false);await u.next();await u.asset('ETF','VOO','2',null,'800');await u.next();await u.asset('Fondo','Acti500',null,'50000','45000',false,false);await u.next();await u.asset('Fondo','ActiMED',null,'30000');await u.save();
+ await u.see('mezcla de monedas','$140,000.00','$2,000.00 USD','$40,000.00 en pesos','$200.00 USD','$20,000.00 en pesos','$50,000.00');await u.shot('f2');
+ await u.p.click('text=Seleccionar');await pick('Acti500');await pick('ActiMED');await u.see('cuenta seleccionados','Borrar (2)');await u.shot('f3');await tool('Mover');await u.S.getByText('Una que todavía no agrego').click();await u.S.locator('[placeholder=Buscar]').fill('acti');await u.shot('f4',false);await u.S.locator('.pick',{hasText:'Actinver'}).first().click();await u.p.waitForURL(B+'/');await u.see('mueve a plataforma nueva','Movido a Actinver','$80,000.00','$60,000.00','$140,000');await u.shot('f5',false);
+ await u.p.locator('main .row',{hasText:'Actinver'}).click();await u.see('fondos en Actinver','Fondos','Acti500','+$5,000','ActiMED');
+ await u.home();await u.p.locator('main .row',{hasText:'GBM'}).click();await u.p.waitForURL(/cuenta/);await u.see('GBM sin fondos','$60,000.00');ok('Fer: ya no estan en GBM',!/Acti500|ActiMED/.test(await u.T()),await u.T());
+ await u.act('Registrar movimiento');await u.F('¿De qué activo?').selectOption({label:'AAPL (Acción)'});await u.F('¿Cuántos?').fill('1');await u.S.locator('.seg label',{hasText:'Pesos'}).click();await u.F('¿A cuánto estaba el dólar?').fill('18');await u.F('Total que pagaste').fill('3600');await u.save();await u.see('compra en pesos de activo en dolares','11 acciones','$2,200.00 USD');await u.p.locator('summary').click();await u.see('guarda como se convirtio','$200.00 USD','con el dólar a $18.00');
+ await u.row('VOO');await u.S.getByText('Corregir datos').click();await u.S.locator('.seg label',{hasText:'Pesos'}).click();await u.see('avisa que no convierte costo','El costo no se convierte');await u.F('¿Cuánto pusiste al inicio?').fill('15000');await u.save();await u.see('cambia moneda','$20,000.00','+$5,000');
+ await u.row('AAPL');await u.S.getByText('Corregir datos').click();await u.see('no cambia moneda con movimientos','Ya tiene movimientos');await u.S.locator('.x').last().click();await u.shut();
+ await u.row('VOO');await u.S.getByText('Mover a otra plataforma').click();await u.S.locator('.pick',{hasText:'Actinver'}).click();await u.p.waitForURL(B+'/');await u.see('mueve a plataforma existente','Movido a Actinver');
+ await u.p.locator('main .row',{hasText:'Actinver'}).click();await u.p.click('text=Seleccionar');await tool('Todo');await u.see('todo','Borrar (3)');await tool('Borrar');await u.see('borra todo lo de una cuenta','$0.00');await u.home();await u.see('lo demas sigue','$44,000');
+ await u.p.goto(B+'/ajustes');await u.p.locator('[autocomplete=off]').first().fill('BORRAR');await u.p.click('text=Borrar todas mis cuentas');await u.see('empezar de cero','Agrega tu primera cuenta','Tu perfil')}
+ok('guardar regreso al inicio '+homes+' veces',homes>25,homes);
 const r=await fetch(B+'/api/quotes?us=AAPL');ok('precios sin sesion: 401',r.status==401,r.status);
 console.log('errores navegador:',errs.length?errs:'ninguno');console.log(bad?bad+' FALLAS':'TODO BIEN');await br.close()})().catch(e=>{console.log('ABORTA',e.stack.slice(0,1500));process.exit(1)});

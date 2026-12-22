@@ -3,8 +3,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { usePathname } from "next/navigation";
 import { supabase, fetchAll, errorText } from "../lib/supabase";
 import { summarize } from "../lib/calc";
+import { merge, slot } from "../lib/quotes";
 import { color } from "../lib/ui";
 import Auth from "./Auth";
+import Icon from "./Icon";
 import Quiz from "./Quiz";
 import Welcome, { CONSENTS } from "./Welcome";
 
@@ -54,20 +56,31 @@ export function Provider({ children }) {
     fetch("/api/fx").then((r) => (r.ok ? r.json() : null)).then((d) => setFx(d?.usdmxn || null)).catch(() => setFx(null));
   }, [uid, reload]);
 
-  // Precios de mercado: al cargar y cada 2 minutos con la app a la vista.
-  const [quotes, setQuotes] = useState({ us: {}, cripto: {} });
+  // Precios: al abrir y al cambiar cada periodo de 20 minutos, solo con la app a la vista.
+  const [quotes, setQuotes] = useState({ us: {}, cripto: {}, at: null });
   const want = useMemo(() => {
     const pick = (m) => [...new Set((data?.assets || []).filter((a) => a.market === m).map((a) => a.name))].sort().join(",");
     return new URLSearchParams({ us: pick("us"), cripto: pick("cripto") }).toString();
   }, [data]);
   useEffect(() => {
     if (!uid || want === "us=&cripto=") return;
-    let stop = false;
-    const load = async () => { if (document.visibilityState !== "visible") return; const q = await getQuotes(want); if (q && !stop) setQuotes(q); };
+    let stop = false, seen = null;
+    const load = async () => {
+      if (document.visibilityState !== "visible" || seen === slot()) return;
+      seen = slot();
+      const q = await getQuotes(want);
+      if (stop) return;
+      if (q) setQuotes((old) => merge(old, q)); else seen = null;
+    };
     load();
-    const t = setInterval(load, 120_000);
-    return () => { stop = true; clearInterval(t); };
+    const t = setInterval(load, 60_000);
+    document.addEventListener("visibilitychange", load);
+    return () => { stop = true; clearInterval(t); document.removeEventListener("visibilitychange", load); };
   }, [uid, want]);
+
+  // Aviso breve de lo que se guardo
+  const [toast, setToast] = useState("");
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 5000); return () => clearTimeout(t); }, [toast]);
 
   const items = useMemo(() => {
     if (!data) return [];
@@ -78,14 +91,14 @@ export function Provider({ children }) {
     };
     const t = by(data.txs), s = by(data.snaps), p = by(data.policies), as = by(data.assets);
     const names = new Map(data.institutions.map((i) => [i.id, i.name]));
-    const priced = (a, cur) => {
+    const priced = (a) => {
       const q = quotes[a.market]?.[a.name];
-      const rate = cur === "MXN" ? fx : 1;
+      const rate = a.currency === "MXN" ? fx : 1;
       return q?.price > 0 && rate ? { ...a, unit: q.price * rate, change: q.change } : a;
     };
     return data.accounts.map((account, i) => {
       const txs = t.get(account.id) || [], snaps = s.get(account.id) || [], policy = p.get(account.id)?.[0];
-      return { account, color: color(i), institution: names.get(account.institution_id), txs, snaps, policy, ...summarize(account, txs, snaps, policy, (as.get(account.id) || []).map((a) => priced(a, account.currency))) };
+      return { account, color: color(i), institution: names.get(account.institution_id), txs, snaps, policy, ...summarize(account, txs, snaps, policy, (as.get(account.id) || []).map((a) => priced(a)), fx) };
     });
   }, [data, quotes, fx]);
 
@@ -101,5 +114,5 @@ export function Provider({ children }) {
   const accepted = CONSENTS.every((c) => data.consents.some((x) => x.document === c.document && x.version === c.version));
   if (!accepted || !data.profile) return <Welcome userId={uid} profile={data.profile} onDone={reload} />;
   if (!data.profile.profiled_at) return <Quiz userId={uid} onDone={reload} />;
-  return <Ctx.Provider value={{ user, data, items, fx, reload, error }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, data, items, fx, reload, error, setToast, pricesAt: quotes.at }}>{children}{toast && <p className="toast" role="status"><Icon n="check" />{toast}</p>}</Ctx.Provider>;
 }
