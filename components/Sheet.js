@@ -16,3 +16,7 @@ export default function Sheet({ title, onClose, onBack, children }) {
 export function Money({ label, hint, currency, ...p }) {
   return <label>{label}<span className="money"><span>$</span><input type="number" inputMode="decimal" min="0" step="any" {...p} /><span>{currency}</span></span>{hint && <small>{hint}</small>}</label>;
 }
+
+export function Currency({ value, onChange, disabled, label = "¿En qué moneda?" }) {
+  return <fieldset><legend>{label}</legend><div className="seg" role="radiogroup" aria-label={label}>{[["MXN", "Pesos"], ["USD", "Dólares"]].map(([k, l]) => <label key={k}><input type="radio" name="cur" disabled={disabled} checked={value === k} onChange={() => onChange(k)} /><span>{l}</span></label>)}</div></fieldset>;
+}

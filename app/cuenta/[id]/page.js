@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useApp } from "../../../components/Provider";
 import Icon from "../../../components/Icon";
-import Sheet, { Money } from "../../../components/Sheet";
-import AssetEditor, { blank, collect, draftValue } from "../../../components/AssetEditor";
+import Sheet, { Currency, Money } from "../../../components/Sheet";
+import AssetEditor, { blank, collect, draftValue, worthOf } from "../../../components/AssetEditor";
 import PolicyFields, { cleanPolicy, emptyPolicy } from "../../../components/PolicyFields";
 import { breakdown, rate } from "../../../lib/calc";
 import { supabase, errorText } from "../../../lib/supabase";
@@ -69,7 +69,7 @@ export default function Account() {
             <h2 style={{ marginTop: 6 }}>{a.name}</h2><small>{KINDS[a.kind].label}{item.institution && item.institution !== a.name ? ` en ${item.institution}` : ""}</small>
             {!seguro && <><p className="big">{money(item.value, c)}</p>
               {item.gain !== null && <p className={item.gain < 0 ? "pill down" : "pill up"}>{signed(item.gain, c)} ({pct(item.gain / item.invested)})</p>}
-              {item.value > 0 && <small>{item.estimated ? "Parte es lo que has aportado. Actualiza los valores para ver tu ganancia." : item.asOf ? `${auto ? "Precios de mercado y valores" : "Valores"} del ${day(item.asOf)}` : "Con precios de mercado"}</small>}</>}
+              {item.value > 0 && <small>{item.estimated ? "Falta el precio de hoy de algunos activos. Mientras, contamos lo que pusiste." : item.asOf ? `${auto ? "Precios de mercado y valores" : "Valores"} del ${day(item.asOf)}` : "Con precios de mercado"}</small>}</>}
           </div>
           {seguro ? <div className="stack" style={{ marginTop: 20 }}><Policy p={policy} cur={c} /><button className="btn primary" onClick={() => setSheet({ is: "policy" })}>Editar seguro</button></div>
             : <div className="acts">{[["assets", "plus", "Agregar activos"], ["tx", "swap", "Registrar movimiento"], ["values", "refresh", "Actualizar valores"]].map(([is, icon, text], i) => <button key={is} className={i ? "" : "main"} onClick={() => setSheet({ is })}><span><Icon n={icon} /></span><span>{text}</span></button>)}</div>}
@@ -122,10 +122,10 @@ export default function Account() {
 function Trio({ x }) {
   const tone = (n) => (n === null ? "" : n < 0 ? "down" : "up");
   const dec = (n) => (Math.abs(n) >= 1000 ? 0 : 2);
-  const dash = <small>Falta el costo</small>;
+  const dash = <small>{x.known ? "Falta el precio de hoy" : "Falta el costo"}</small>;
   const one = x.asset_type === "cripto" ? `1 ${x.name}` : ASSETS[x.asset_type].unit && `1 ${ASSETS[x.asset_type].unit[0]}`;
   return <span className="trio">
-    {x.unit !== null ? <span><small>{one} vale</small><b>{money(x.unit, x.currency)}</b>{x.live && x.change != null && <em className={tone(x.change)}>{pct(x.change / 100)} hoy</em>}</span> : <span><small>Has puesto</small>{x.known ? <b>{money(x.invested, "MXN", dec(x.invested))}</b> : dash}</span>}
+    {x.unit !== null ? <span><small>{x.estimated ? "Pagaste por cada una" : `${one} vale`}</small><b>{money(x.unit, x.currency)}</b>{x.live && x.change != null && <em className={tone(x.change)}>{pct(x.change / 100)} hoy</em>}</span> : <span><small>Has puesto</small>{x.known ? <b>{money(x.invested, "MXN", dec(x.invested))}</b> : dash}</span>}
     <span><small>Ganancia</small>{x.held === null ? dash : <b className={tone(x.held)}>{signed(x.held, "MXN", dec(x.held))}</b>}{x.held !== null && x.cost > 0 && <em className={tone(x.held)}>{pct(x.held / x.cost)}</em>}</span>
     <span><small>Total ganado</small>{x.gain === null ? dash : <b className={tone(x.gain)}>{signed(x.gain, "MXN", dec(x.gain))}</b>}{x.gain !== null && <em>{x.gain - (x.held || 0) !== 0 && Math.abs(x.gain - (x.held || 0)) > 0.005 ? "con ventas y dividendos" : ""}</em>}</span>
   </span>;
@@ -167,13 +167,13 @@ function AssetsSheet({ a, rest, taken, onClose }) {
   const [inside, setInside] = useState(true);
   const has = rest.value > 0;
   const to = (cur) => rate(cur || a.currency, a.currency, fx);
-  const sum = state.items.reduce((s, i) => s + i.value * (to(i.currency) || 0), 0) + draftValue(state.draft) * (to(state.draft.currency) || 0);
+  const sum = state.items.reduce((s, i) => s + worthOf(i) * (to(i.currency) || 0), 0) + draftValue(state.draft) * (to(state.draft.currency) || 0);
   const save = (e) => {
     e.preventDefault();
     const got = collect(state, taken);
     if (got.error) return setError(got.error);
     if (has && inside && got.items.some((i) => !to(i.currency))) return setError("No tenemos el tipo de cambio ahora. Intenta en unos minutos.");
-    const b = has && inside ? breakdown(rest, got.items.map((i) => ({ value: i.value * to(i.currency), cost: i.cost === null ? null : i.cost * to(i.currency) }))) : {};
+    const b = has && inside ? breakdown(rest, got.items.map((i) => ({ value: worthOf(i) * to(i.currency), cost: i.cost === null ? null : i.cost * to(i.currency) }))) : {};
     run(supabase.rpc("add_assets", { p_account_id: a.id, p_assets: got.items, p_as_of: today(), p_remaining: b.remaining ?? null, p_transfer: b.transfer ?? null }));
   };
   return <Sheet title={`Agregar a ${a.name}`} onClose={onClose}><form onSubmit={save}>
@@ -186,16 +186,16 @@ function AssetsSheet({ a, rest, taken, onClose }) {
 
 function ValuesSheet({ a, live, rest, onClose }) {
   const { run, foot } = useSave(onClose, `Valores actualizados en ${a.name}`);
-  const rows = [...live.filter((x) => !x.live).map((x) => ({ id: x.id, name: x.name, value: x.value, cur: x.currency })), ...(rest.value > 0 || !live.length ? [{ id: REST, name: live.length ? "Sin desglosar" : "¿Cuánto vale la cuenta?", value: rest.value }] : [])];
-  const [v, setV] = useState(Object.fromEntries(rows.map((r) => [r.id, round(r.value)])));
+  const rows = [...live.filter((x) => !x.live).map((x) => ({ id: x.id, name: x.name, value: x.quantity ? x.unit : x.value, q: x.quantity || 1, units: !!x.quantity, cur: x.currency })), ...(rest.value > 0 || !live.length ? [{ id: REST, name: live.length ? "Sin desglosar" : "¿Cuánto vale la cuenta?", value: rest.value }] : [])];
+  const [v, setV] = useState(Object.fromEntries(rows.map((r) => [r.id, r.units ? String(Math.round(r.value * 1e6) / 1e6) : round(r.value)])));
   const [d, setD] = useState(today());
   const save = (e) => {
     e.preventDefault();
-    run(supabase.from("balance_snapshots").upsert(rows.map((r) => ({ account_id: a.id, asset_id: r.id === REST ? null : r.id, as_of: d, value: Number(v[r.id]) })), { onConflict: "account_id,asset_id,as_of" }));
+    run(supabase.from("balance_snapshots").upsert(rows.map((r) => ({ account_id: a.id, asset_id: r.id === REST ? null : r.id, as_of: d, value: Math.round(Number(v[r.id]) * (r.q || 1) * 1e4) / 1e4 })), { onConflict: "account_id,asset_id,as_of" }));
   };
   return <Sheet title="Actualizar valores" onClose={onClose}><form onSubmit={save}>
-    <p className="hint">{rows.length ? "Copia el valor total de cada uno, como aparece en tu app o estado de cuenta." : "Todo en esta cuenta se actualiza solo con precios de mercado."}{rows.length > 0 && live.some((x) => x.live) && " Los que tienen precio automático no aparecen aquí."}</p>
-    {rows.length > 0 && <div className="card stack">{rows.map((r) => <Money key={r.id} label={r.name} currency={r.cur || a.currency} required value={v[r.id]} onChange={(e) => setV({ ...v, [r.id]: e.target.value })} />)}
+    <p className="hint">{rows.length ? "Cópialo de tu app o de tu estado de cuenta." : "Todo en esta cuenta se actualiza solo con precios de mercado."}{rows.length > 0 && live.some((x) => x.live) && " Los que tienen precio automático no aparecen aquí."}</p>
+    {rows.length > 0 && <div className="card stack">{rows.map((r) => <Money key={r.id} label={r.units ? `${r.name}: precio de una hoy` : r.name} currency={r.cur || a.currency} required value={v[r.id]} onChange={(e) => setV({ ...v, [r.id]: e.target.value })} />)}
     <label>Fecha<input type="date" required max={today()} value={d} onChange={(e) => setD(e.target.value)} /></label></div>}
     {rows.length > 0 && foot("Guardar valores")}
   </form></Sheet>;
@@ -215,7 +215,7 @@ function TxSheet({ a, live, rest, loose, start, onClose, onNew }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const save = (e) => {
     e.preventDefault();
-    const q = Number(f.quantity), typed = Number(f.amount), amount = other ? Math.round(typed * rate(cur, own, Number(f.rate)) * 1e4) / 1e4 : typed;
+    const q = Number(f.quantity), typed = Number(f.amount) * (trade ? q : 1), amount = other ? Math.round(typed * rate(cur, own, Number(f.rate)) * 1e4) / 1e4 : typed;
     const note = [f.note.trim(), other && `${money(typed, cur)} con el dólar a ${money(Number(f.rate))}`].filter(Boolean).join(". ");
     if (kind === "venta" && q > asset.quantity + 1e-9) return setError(`Solo tienes ${qty(asset.quantity)} de ${asset.name}.`);
     if (kind === "retiro" && amount > (asset || rest).value + 0.005) return setError(`Solo hay ${money((asset || rest).value, own)}. Si el valor cambió, actualízalo primero.`);
@@ -226,10 +226,10 @@ function TxSheet({ a, live, rest, loose, start, onClose, onNew }) {
       {live.map((x) => <option key={x.id} value={x.id}>{x.name} ({ASSETS[x.asset_type].one})</option>)}{whole && <option value={REST}>Sin desglosar</option>}<option value="new">Uno que no está en la lista…</option></select></label>}
     <div className="seg" role="radiogroup" aria-label="Tipo de movimiento">{kinds.map((k) => <label key={k}><input type="radio" name="kind" checked={kind === k} onChange={() => setF({ ...f, kind: k })} /><span>{TX[k]}</span></label>)}</div>
     {trade && <label>¿Cuántos?<input type="number" inputMode="decimal" min="0.0000000001" step="any" required value={f.quantity} onChange={set("quantity")} />{kind === "venta" && <small>Tienes {qty(asset.quantity)}.</small>}</label>}
-    <div className="seg" role="radiogroup" aria-label="Moneda">{[["MXN", "Pesos"], ["USD", "Dólares"]].map(([k, l]) => <label key={k}><input type="radio" name="cur" checked={cur === k} onChange={() => setF({ ...f, cur: k })} /><span>{l}</span></label>)}</div>
+    <Currency value={cur} onChange={(cur) => setF({ ...f, cur })} />
     {other && <Money label="¿A cuánto estaba el dólar?" currency="MXN" required min="0.01" value={f.rate} onChange={set("rate")} hint={`${asset?.name || "Esta cuenta"} se lleva en ${own === "USD" ? "dólares" : "pesos"}. Con esto lo convertimos.`} />}
-    <Money label={kind === "compra" ? "Total que pagaste" : kind === "venta" ? "Total que recibiste" : "Monto"} currency={cur} required min="0.01" value={f.amount} onChange={set("amount")}
-      hint={trade ? "Con comisiones incluidas." : kind === "dividendo" || kind === "interes" ? "Suma a tu ganancia. Si se quedó en la cuenta, actualiza también el valor." : undefined} />
+    <Money label={kind === "compra" ? "Precio de compra de cada una" : kind === "venta" ? "Precio de venta de cada una" : "Monto"} currency={cur} required min="0.01" value={f.amount} onChange={set("amount")}
+      hint={trade ? (f.quantity && f.amount ? `Total: ${money(Number(f.quantity) * Number(f.amount), cur)}` : undefined) : kind === "dividendo" || kind === "interes" ? "Suma a tu ganancia. Si se quedó en la cuenta, actualiza también el valor." : undefined} />
     <label>Fecha<input type="date" required max={today()} value={f.date} onChange={set("date")} /></label>
     <label>Nota<input maxLength={400} value={f.note} onChange={set("note")} /></label></div>
     {foot("Registrar")}
@@ -247,7 +247,7 @@ function NameSheet({ row, onClose }) {
 function FixSheet({ x, a, moved, first, onClose }) {
   const { run, foot, setError } = useSave(onClose, `${x.name} corregido`);
   const { fx } = useApp();
-  const [f, setF] = useState({ name: x.name, asset_type: x.asset_type, market: x.market || "", currency: x.currency, quantity: first?.quantity ? String(Number(first.quantity)) : "", cost: first?.amount != null ? String(Number(first.amount)) : "" });
+  const [f, setF] = useState({ name: x.name, asset_type: x.asset_type, market: x.market || "", currency: x.currency, quantity: first?.quantity ? String(Number(first.quantity)) : "", cost: first?.amount != null ? String(Math.round((Number(first.amount) / (Number(first.quantity) || 1)) * 1e6) / 1e6) : "" });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const t = ASSETS[f.asset_type];
   const options = [...new Set([x.asset_type, ...KIND_ASSETS[a.kind]])].filter((k) => (x.quantity !== null ? ASSETS[k].qty : ASSETS[k].qty !== "si"));
@@ -257,16 +257,16 @@ function FixSheet({ x, a, moved, first, onClose }) {
     const k = rate(x.currency, f.currency, fx);
     if (!k) return setError("No tenemos el tipo de cambio ahora. Intenta en unos minutos.");
     run(supabase.rpc("fix_asset", { p_id: x.id, p_name: t.code ? f.name.trim().toUpperCase() : f.name.trim(), p_asset_type: f.asset_type, p_market: market, p_currency: f.currency, p_rate: k,
-      p_first_id: first?.id || null, p_quantity: first?.quantity ? Number(f.quantity) : null, p_cost: f.cost === "" ? null : Number(f.cost) }));
+      p_first_id: first?.id || null, p_quantity: first?.quantity ? Number(f.quantity) : null, p_cost: f.cost === "" ? null : Math.round(Number(f.cost) * (first?.quantity ? Number(f.quantity) : 1) * 1e4) / 1e4 }));
   };
   return <Sheet title="Corregir datos" onClose={onClose}><form onSubmit={save}><div className="card stack">
-    <label>{t.code ? "Clave" : "Nombre"}<input required maxLength={80} pattern=".*\S.*" value={f.name} onChange={set("name")} /></label>
+    <label>{t.code ? "Clave" : "Nombre"}<input required maxLength={80} pattern=".*\S.*" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value, market: t.market ? "us" : f.market })} /></label>
     <label>Tipo<select value={f.asset_type} onChange={set("asset_type")}>{options.map((k) => <option key={k} value={k}>{ASSETS[k].one}</option>)}</select></label>
-    {t.market && <label>Mercado<select value={f.market || "us"} onChange={set("market")}><option value="us">Estados Unidos o SIC</option><option value="mx">Empresa mexicana</option></select></label>}
-    {first?.quantity && <label>Cantidad al registrarlo<input type="number" inputMode="decimal" min="0.0000000001" step="any" required value={f.quantity} onChange={set("quantity")} /></label>}
-    <fieldset style={{ gap: 8 }}><legend>Moneda en que lo compraste</legend><div className="seg" role="radiogroup" aria-label="Moneda">{[["MXN", "Pesos"], ["USD", "Dólares"]].map(([k, l]) => <label key={k}><input type="radio" name="cur" disabled={moved} checked={f.currency === k} onChange={() => setF({ ...f, currency: k })} /><span>{l}</span></label>)}</div>
-      {moved ? <small>Ya tiene movimientos, así que no se puede cambiar. Bórralo y agrégalo de nuevo.</small> : f.currency !== x.currency && <small>El costo no se convierte: escribe abajo lo que pusiste en {f.currency === "USD" ? "dólares" : "pesos"}.</small>}</fieldset>
-    {first && <Money label="¿Cuánto pusiste al inicio?" currency={f.currency} value={f.cost} onChange={set("cost")} hint="Sin contar las compras que registraste después." />}
+    {t.market && <label>Precio de hoy<select value={f.market || "us"} onChange={set("market")}><option value="us">Automático (Estados Unidos)</option><option value="mx">Lo actualizo yo</option></select></label>}
+    {first?.quantity && <label>¿Cuántas compraste?<input type="number" inputMode="decimal" min="0.0000000001" step="any" required value={f.quantity} onChange={set("quantity")} /></label>}
+    <div className="stack" style={{ gap: 8 }}><Currency value={f.currency} disabled={moved} onChange={(currency) => setF({ ...f, currency })} />
+      {moved ? <small>Ya tiene movimientos, así que no se puede cambiar. Bórralo y agrégalo de nuevo.</small> : f.currency !== x.currency && <small>El costo no se convierte: escribe abajo lo que pusiste en {f.currency === "USD" ? "dólares" : "pesos"}.</small>}</div>
+    {first && <Money label={first.quantity ? "Precio de compra de cada una" : "¿Cuánto pusiste al inicio?"} currency={f.currency} value={f.cost} onChange={set("cost")} hint="Sin contar las compras que registraste después." />}
   </div>{foot("Guardar")}</form></Sheet>;
 }
 

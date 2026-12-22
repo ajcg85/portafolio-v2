@@ -110,3 +110,10 @@ test("precios: mismo periodo de 20 minutos y conserva el ultimo", () => {
   const t0 = 20 * 60000 * 1000; assert.equal(slot(t0), slot(t0 + 1199999)); assert.equal(slot(t0) + 1, slot(t0 + 1200000));
   assert.deepEqual(merge({ us: { A: { price: 1 } }, cripto: {}, at: 5 }, { us: { A: null, B: { price: 2 } }, cripto: {}, at: 9 }), { us: { A: { price: 1 }, B: { price: 2 } }, cripto: {}, at: 9 });
 });
+
+test("un activo sin precio no borra la ganancia de los demas", () => {
+  const t = [tx("saldo_inicial", 800, "2026-01-01", { ...a, quantity: "4" }), tx("saldo_inicial", 500, "2026-01-01", { ...b, quantity: "1" })];
+  const r = summarize(acc("bolsa"), t, [], null, [{ ...A, unit: 250 }, B]);
+  assert.equal(r.value, 1500); assert.equal(r.gain, 200); assert.equal(r.estimated, true); assert.equal(r.assets[1].gain, null);
+  assert.equal(summarize(acc("bolsa"), t, [], null, [A, B]).gain, null);
+});

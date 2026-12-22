@@ -55,10 +55,10 @@ export default function AddAccount({ onClose }) {
   return (
     <Sheet title={inst.id ? data.institutions.find((i) => i.id === inst.id).name : KINDS[kind].label} onClose={onClose} onBack={() => (kind === "otro" ? setKind(null) : setInst(null))}>
       <form onSubmit={save}>
-        <div className="card two">
-          <label>Nombre<input required maxLength={80} pattern=".*\S.*" value={f.name} onChange={set("name")} placeholder="Ej. Mis acciones" /></label>
-          <label>Moneda<select value={f.currency} onChange={set("currency")}><option value="MXN">Pesos</option><option value="USD">Dólares</option></select></label>
-        </div>
+        {(!inst.id || kind === "seguro" || mode === "total") && <div className="card two">
+          {!inst.id && <label>Nombre<input required maxLength={80} pattern=".*\S.*" value={f.name} onChange={set("name")} placeholder="Ej. Mis acciones" /></label>}
+          {(kind === "seguro" || mode === "total") && <label>Moneda<select value={f.currency} onChange={set("currency")}><option value="MXN">Pesos</option><option value="USD">Dólares</option></select></label>}
+        </div>}
         {kind === "seguro" ? <div className="card stack"><PolicyFields value={f.policy} currency={f.currency} onChange={(policy) => setF({ ...f, policy })} /></div> : <>
           <div className="seg" role="radiogroup" aria-label="Cómo registrarla">
             <label><input type="radio" name="mode" checked={mode === "assets"} onChange={() => setMode("assets")} /><span>Lo que tengo dentro</span></label>
