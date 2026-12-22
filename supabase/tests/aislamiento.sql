@@ -1,0 +1,30 @@
+-- Correr en cada cambio de base. Termina en error a proposito para revertir todo:
+-- debe decir "RESULTADO ... 0 fallas".
+do $$
+declare a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); acc uuid; n int; t text; bad int := 0; r text := '';
+begin
+  insert into auth.users(id, email) values (a, a||'@prueba.test'), (b, b||'@prueba.test');
+  execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true);
+  acc := public.create_account('seg-gnp','A','seguro','MXN',10,20,current_date,'{"policy_type":"vida","insured_amount":100}');
+  insert into public.profiles(display_name) values ('A');
+  insert into public.consents(document,version) values ('terminos','1');
+  perform set_config('request.jwt.claims', json_build_object('sub',b,'role','authenticated')::text, true);
+  foreach t in array array['profiles','accounts','transactions','balance_snapshots','insurance_policies','consents'] loop
+    execute format('select count(*) from public.%I', t) into n; if n <> 0 then bad := bad+1; r := r||' B lee '||t; end if;
+  end loop;
+  update public.accounts set name='x' where id=acc; get diagnostics n = row_count; if n<>0 then bad:=bad+1; r:=r||' B edita'; end if;
+  delete from public.accounts where id=acc; get diagnostics n = row_count; if n<>0 then bad:=bad+1; r:=r||' B borra'; end if;
+  begin insert into public.balance_snapshots(account_id,as_of,value) values (acc,current_date,1); bad:=bad+1; r:=r||' B escribe en A'; exception when others then null; end;
+  begin insert into public.accounts(user_id,name,kind) values (a,'x','bolsa'); bad:=bad+1; r:=r||' B suplanta'; exception when others then null; end;
+  perform public.delete_my_account();
+  execute 'reset role';
+  select count(*) into n from auth.users where id=a; if n<>1 then bad:=bad+1; r:=r||' B borro a A'; end if;
+  select count(*) into n from auth.users where id=b; if n<>0 then bad:=bad+1; r:=r||' B no se borro'; end if;
+  execute 'set local role anon'; perform set_config('request.jwt.claims','{"role":"anon"}', true);
+  foreach t in array array['profiles','accounts','transactions','balance_snapshots','insurance_policies','consents','institutions'] loop
+    begin execute format('select 1 from public.%I', t); bad:=bad+1; r:=r||' anon lee '||t; exception when insufficient_privilege then null; end;
+  end loop;
+  begin perform public.delete_my_account(); bad:=bad+1; r:=r||' anon borra'; exception when insufficient_privilege then null; end;
+  raise exception 'RESULTADO (revertido): % fallas %', bad, r;
+end $$;
