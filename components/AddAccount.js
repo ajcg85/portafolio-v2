@@ -2,8 +2,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, errorText } from "../lib/supabase";
-import { KINDS, today } from "../lib/ui";
+import { KINDS, initials, today } from "../lib/ui";
 import { useApp } from "./Provider";
+import Icon from "./Icon";
 import Sheet, { Money } from "./Sheet";
 import AssetEditor, { blank, collect } from "./AssetEditor";
 import PolicyFields, { cleanPolicy, emptyPolicy } from "./PolicyFields";
@@ -20,63 +21,56 @@ export default function AddAccount({ onClose }) {
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const options = kind ? data.institutions.filter((i) => KINDS[kind].cat.includes(i.category)) : [];
+  const choose = (k) => { setKind(k); setError(""); setMode(k === "afore" ? "total" : "assets"); if (k !== "seguro") setAssets({ items: [], draft: blank(k) }); setInst(k === "otro" ? { id: null } : null); setF({ ...f, name: "" }); };
   const pick = (i) => { setInst(i || { id: null }); setF({ ...f, name: i ? i.name : "", currency: i?.country === "US" ? "USD" : "MXN" }); };
 
   const save = async (e) => {
     e.preventDefault();
     setError("");
-    const seguro = kind === "seguro", detail = !seguro && mode === "assets";
+    const seguro = kind === "seguro", detail = !seguro && mode === "assets", plain = !seguro && !detail;
     const got = detail ? collect(assets) : null;
     if (got?.error) return setError(got.error);
     setBusy(true);
     try {
       const { data: id, error } = await supabase.rpc("create_account", {
         p_institution_id: inst.id, p_name: f.name.trim(), p_kind: kind, p_currency: f.currency,
-        p_contributed: !seguro && !detail && f.contributed !== "" ? Number(f.contributed) : null,
-        p_value: !seguro && !detail && f.value !== "" ? Number(f.value) : null,
+        p_contributed: plain && f.contributed !== "" ? Number(f.contributed) : null, p_value: plain && f.value !== "" ? Number(f.value) : null,
         p_as_of: today(), p_policy: seguro ? cleanPolicy(f.policy) : null, p_assets: detail ? got.items : null,
       });
       if (error) throw error;
-      await reload();
-      onClose();
-      router.push(`/cuenta/${id}`);
+      await reload(); onClose(); router.push(`/cuenta/${id}`);
     } catch (err) { setError(errorText(err)); setBusy(false); }
   };
 
   if (!kind) return (
-    <Sheet title="¿Qué quieres agregar?" onClose={onClose}>
-      <div className="picks">{Object.entries(KINDS).map(([k, v]) => (
-        <button key={k} className="btn pick" onClick={() => { setKind(k); setError(""); if (k !== "seguro") setAssets({ items: [], draft: blank(k) }); setMode(k === "afore" ? "total" : "assets"); if (k === "otro") setInst({ id: null }); }}><i style={{ background: v.color }} />{v.label}</button>
-      ))}</div>
-    </Sheet>
+    <Sheet title="Agregar" onClose={onClose}><ul className="card picks">{Object.entries(KINDS).map(([k, v]) => (
+      <li key={k}><button className="row pick" onClick={() => choose(k)}><span className="ava sm" style={{ "--k": "var(--accent)" }}><Icon n={v.icon} /></span><span className="grow"><b>{v.label}</b><small>{v.text}</small></span><Icon n="next" className="chev" /></button></li>
+    ))}</ul></Sheet>
   );
   if (!inst) return (
-    <Sheet title="¿En dónde está?" onClose={onClose}>
-      <div className="picks">{options.map((i) => <button key={i.id} className="btn pick" onClick={() => pick(i)}>{i.name}</button>)}
-        <button className="btn pick" onClick={() => pick(null)}>Otra institución</button></div>
-      <div className="links"><button onClick={() => setKind(null)}>Regresar</button></div>
-    </Sheet>
+    <Sheet title="¿En dónde está?" onClose={onClose} onBack={() => setKind(null)}><ul className="card picks">
+      {options.map((i) => <li key={i.id}><button className="row pick" onClick={() => pick(i)}><span className="ava sm">{initials(i.name.replace(/^(Afore|Seguros) /, ""))}</span><span className="grow">{i.name}</span><Icon n="next" className="chev" /></button></li>)}
+      <li><button className="row pick" onClick={() => pick(null)}><span className="ava sm"><Icon n="plus" /></span><span className="grow">Otra institución</span><Icon n="next" className="chev" /></button></li></ul></Sheet>
   );
   return (
-    <Sheet title={KINDS[kind].label} onClose={onClose}>
+    <Sheet title={inst.id ? data.institutions.find((i) => i.id === inst.id).name : KINDS[kind].label} onClose={onClose} onBack={() => (kind === "otro" ? setKind(null) : setInst(null))}>
       <form onSubmit={save}>
-        <div className="two">
-          <label>Nombre<input required maxLength={80} value={f.name} onChange={set("name")} placeholder="Ej. Fondo de emergencia" /></label>
-          <label>Moneda<select value={f.currency} onChange={set("currency")}><option value="MXN">Pesos (MXN)</option><option value="USD">Dólares (USD)</option></select></label>
+        <div className="card two">
+          <label>Nombre<input required maxLength={80} pattern=".*\S.*" value={f.name} onChange={set("name")} placeholder="Ej. Mis acciones" /></label>
+          <label>Moneda<select value={f.currency} onChange={set("currency")}><option value="MXN">Pesos</option><option value="USD">Dólares</option></select></label>
         </div>
-        {kind === "seguro" ? <PolicyFields value={f.policy} currency={f.currency} onChange={(policy) => setF({ ...f, policy })} /> : <>
+        {kind === "seguro" ? <div className="card stack"><PolicyFields value={f.policy} currency={f.currency} onChange={(policy) => setF({ ...f, policy })} /></div> : <>
           <div className="seg" role="radiogroup" aria-label="Cómo registrarla">
             <label><input type="radio" name="mode" checked={mode === "assets"} onChange={() => setMode("assets")} /><span>Lo que tengo dentro</span></label>
             <label><input type="radio" name="mode" checked={mode === "total"} onChange={() => setMode("total")} /><span>Solo el total</span></label>
           </div>
-          {mode === "assets" ? <AssetEditor kind={kind} currency={f.currency} state={assets} onChange={setAssets} onError={setError} /> : <>
+          {mode === "assets" ? <AssetEditor kind={kind} currency={f.currency} state={assets} onChange={setAssets} onError={setError} /> : <div className="card stack">
             <Money label="¿Cuánto vale hoy?" currency={f.currency} value={f.value} onChange={set("value")} required hint="Puedes desglosarla después." />
             <Money label="¿Cuánto has aportado en total?" currency={f.currency} value={f.contributed} onChange={set("contributed")} hint="Opcional. Sirve para calcular tu ganancia." />
-          </>}
+          </div>}
         </>}
         {error && <p className="note bad" role="alert">{error}</p>}
         <button className="btn primary" disabled={busy}>{busy ? "Guardando…" : "Guardar cuenta"}</button>
-        {kind !== "otro" && <div className="links"><button type="button" onClick={() => setInst(null)}>Regresar</button></div>}
       </form>
     </Sheet>
   );

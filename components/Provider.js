@@ -3,12 +3,21 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { usePathname } from "next/navigation";
 import { supabase, fetchAll, errorText } from "../lib/supabase";
 import { summarize } from "../lib/calc";
+import { color } from "../lib/ui";
 import Auth from "./Auth";
-import Onboarding, { CONSENTS } from "./Onboarding";
+import Quiz from "./Quiz";
+import Welcome, { CONSENTS } from "./Welcome";
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 const PUBLIC = ["/privacidad", "/terminos"];
+
+export async function getQuotes(query) {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return null;
+  const r = await fetch("/api/quotes?" + query, { headers: { authorization: `Bearer ${data.session.access_token}` } }).catch(() => null);
+  return r?.ok ? r.json() : null;
+}
 
 export function Provider({ children }) {
   const path = usePathname();
@@ -45,6 +54,21 @@ export function Provider({ children }) {
     fetch("/api/fx").then((r) => (r.ok ? r.json() : null)).then((d) => setFx(d?.usdmxn || null)).catch(() => setFx(null));
   }, [uid, reload]);
 
+  // Precios de mercado: al cargar y cada 2 minutos con la app a la vista.
+  const [quotes, setQuotes] = useState({ us: {}, cripto: {} });
+  const want = useMemo(() => {
+    const pick = (m) => [...new Set((data?.assets || []).filter((a) => a.market === m).map((a) => a.name))].sort().join(",");
+    return new URLSearchParams({ us: pick("us"), cripto: pick("cripto") }).toString();
+  }, [data]);
+  useEffect(() => {
+    if (!uid || want === "us=&cripto=") return;
+    let stop = false;
+    const load = async () => { if (document.visibilityState !== "visible") return; const q = await getQuotes(want); if (q && !stop) setQuotes(q); };
+    load();
+    const t = setInterval(load, 120_000);
+    return () => { stop = true; clearInterval(t); };
+  }, [uid, want]);
+
   const items = useMemo(() => {
     if (!data) return [];
     const by = (rows) => {
@@ -54,11 +78,16 @@ export function Provider({ children }) {
     };
     const t = by(data.txs), s = by(data.snaps), p = by(data.policies), as = by(data.assets);
     const names = new Map(data.institutions.map((i) => [i.id, i.name]));
-    return data.accounts.map((account) => {
+    const priced = (a, cur) => {
+      const q = quotes[a.market]?.[a.name];
+      const rate = cur === "MXN" ? fx : 1;
+      return q?.price > 0 && rate ? { ...a, unit: q.price * rate, change: q.change } : a;
+    };
+    return data.accounts.map((account, i) => {
       const txs = t.get(account.id) || [], snaps = s.get(account.id) || [], policy = p.get(account.id)?.[0];
-      return { account, institution: names.get(account.institution_id), txs, snaps, policy, ...summarize(account, txs, snaps, policy, as.get(account.id)) };
+      return { account, color: color(i), institution: names.get(account.institution_id), txs, snaps, policy, ...summarize(account, txs, snaps, policy, (as.get(account.id) || []).map((a) => priced(a, account.currency))) };
     });
-  }, [data]);
+  }, [data, quotes, fx]);
 
   if (PUBLIC.includes(path)) return children;
   if (user === undefined) return <p className="center">Cargando…</p>;
@@ -66,10 +95,11 @@ export function Provider({ children }) {
   if (path === "/nueva-clave") return children;
   if (!data || data.uid !== uid) {
     return error
-      ? <div className="center"><p role="alert">{error}</p><button className="btn" onClick={reload}>Reintentar</button></div>
+      ? <div className="center"><p role="alert">{error}</p><button className="btn primary" onClick={reload}>Reintentar</button></div>
       : <p className="center">Cargando tus cuentas…</p>;
   }
   const accepted = CONSENTS.every((c) => data.consents.some((x) => x.document === c.document && x.version === c.version));
-  if (!accepted || !data.profile?.onboarded_at) return <Onboarding needConsent={!accepted} profile={data.profile} onDone={reload} />;
+  if (!accepted || !data.profile) return <Welcome userId={uid} profile={data.profile} onDone={reload} />;
+  if (!data.profile.profiled_at) return <Quiz userId={uid} onDone={reload} />;
   return <Ctx.Provider value={{ user, data, items, fx, reload, error }}>{children}</Ctx.Provider>;
 }

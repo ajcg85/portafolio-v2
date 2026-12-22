@@ -1,70 +1,79 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useApp } from "../components/Provider";
 import AddAccount from "../components/AddAccount";
-import { Mark } from "../components/Auth";
-import { byType, total, upcoming } from "../lib/calc";
-import { ASSETS, KINDS, day, money, today } from "../lib/ui";
+import Dock from "../components/Dock";
+import Donut from "../components/Donut";
+import Icon from "../components/Icon";
+import ProfileCard from "../components/ProfileCard";
+import { byType, total, totalGain, upcoming } from "../lib/calc";
+import { reviewDate } from "../lib/profile";
+import { KINDS, TYPES, color, day, initials, money, pct, signed, today } from "../lib/ui";
+
+const RISKY = ["accion", "etf", "fibra", "cripto"];
 
 export default function Home() {
   const { data, items, fx, error } = useApp();
+  const router = useRouter();
+  const [view, setView] = useState("place");
   const [adding, setAdding] = useState(false);
-  const [view, setView] = useState("kind");
   const { mxn, missing } = total(items, fx);
-  const groups = Object.entries(KINDS).map(([kind, k]) => {
-    const rows = items.filter((i) => i.account.kind === kind);
-    return { kind, ...k, rows, mxn: total(rows, fx).mxn };
-  }).filter((g) => g.rows.length);
+  const g = totalGain(items, fx);
+  const toMxn = (i) => (i.account.currency === "MXN" ? i.value : fx ? i.value * fx : 0);
+  const sorted = [...items].sort((a, b) => toMxn(b) - toMxn(a));
   const types = byType(items, fx);
-  const slices = view === "kind" ? groups.filter((g) => g.mxn > 0) : Object.entries(types).map(([k, mxn]) => ({ kind: k, ...ASSETS[k], mxn })).sort((a, b) => b.mxn - a.mxn);
+  const typed = Object.entries(types).map(([k, value]) => ({ id: k, name: TYPES[k].label, value, color: color(TYPES[k].c), text: money(value, "MXN", 0) })).sort((a, b) => b.value - a.value);
+  const slices = view === "place" ? sorted.filter((i) => toMxn(i) > 0).map((i) => ({ id: i.account.id, name: i.account.name, value: toMxn(i), color: i.color, text: money(toMxn(i), "MXN", 0) })) : typed;
   const alerts = upcoming(data.policies, today());
-  const nameOf = (id) => items.find((i) => i.account.id === id)?.account.name;
-  const inMxn = (i) => (i.account.currency === "MXN" ? i.value : fx ? i.value * fx : null);
+  const risky = mxn > 0 ? RISKY.reduce((s, k) => s + (types[k] || 0), 0) / mxn : 0;
+  const review = reviewDate(data.profile.profiled_at), due = review <= new Date();
 
   return (
     <div className="shell">
-      <header className="top"><span className="brand"><Mark /> Portafolio</span><Link className="btn small" href="/ajustes">Ajustes</Link></header>
+      <h1 className="title">Hola, {data.profile.display_name}</h1>
       {error && <p className="note bad" role="alert">{error}</p>}
-      <main className="home">
-        <section className="worth">
-          <h1>Hola, {data.profile.display_name}. Tienes</h1>
-          <p className="big">{money(mxn, "MXN", 0)}</p>
-          {missing > 0 && <p className="note bad" role="alert">No tenemos el tipo de cambio en este momento. El total no incluye {missing === 1 ? "una cuenta" : `${missing} cuentas`} en dólares.</p>}
-          {mxn > 0 && <>
-            <div className="seg slim" role="radiogroup" aria-label="Cómo dividir tu patrimonio">
-              <label><input type="radio" name="view" checked={view === "kind"} onChange={() => setView("kind")} /><span>Por cuenta</span></label>
-              <label><input type="radio" name="view" checked={view === "type"} onChange={() => setView("type")} /><span>Por activo</span></label>
-            </div>
-            <div className="groove" role="img" aria-label={slices.map((g) => `${g.label} ${Math.round((g.mxn / mxn) * 100)}%`).join(", ")}>
-              {slices.map((g) => <i key={g.kind} style={{ background: g.color, flexGrow: g.mxn }} />)}
-            </div>
-            <ul className="legend">{slices.map((g) => <li key={g.kind}><i style={{ background: g.color }} />{g.label}<b>{((g.mxn / mxn) * 100).toFixed(1)}%</b></li>)}</ul>
-          </>}
-          {fx && items.some((i) => i.account.currency === "USD") && <p className="fine">Dólar a {money(fx)}. <a href="https://www.exchangerate-api.com" rel="noreferrer" target="_blank">Rates By Exchange Rate API</a></p>}
-          {alerts.length > 0 && <div className="alerts"><h2>Fechas de tus seguros</h2><ul>{alerts.map((a) => (
-            <li key={a.policy.id + a.label}><Link href={`/cuenta/${a.policy.account_id}`}>{nameOf(a.policy.account_id)}</Link><span className={a.overdue ? "down" : ""}>{a.label} {a.overdue ? "pasó el" : "el"} {day(a.date)}</span></li>
-          ))}</ul></div>}
+      {items.length === 0 ? <main className="narrow stack">
+        <section className="card stack"><h2>Agrega tu primera cuenta</h2><p className="hint">Elige dónde inviertes y dinos qué tienes dentro. Con una basta para empezar.</p><button className="btn primary" onClick={() => setAdding(true)}>Agregar cuenta</button></section>
+        {Profile()}
+      </main> : <main className="home">
+        <section className="hero stick">
+          <Donut slices={slices} label="Tu patrimonio" value={money(mxn, "MXN", 0)} onPick={(x) => view === "place" && router.push(`/cuenta/${x.id}`)}
+            sub={g && <em className={g.gain < 0 ? "down" : "up"}>{signed(g.gain, "MXN", 0)}</em>} />
+          <div className="seg" role="radiogroup" aria-label="Cómo dividir tu patrimonio">
+            <label><input type="radio" name="view" checked={view === "place"} onChange={() => setView("place")} /><span>Dónde está</span></label>
+            <label><input type="radio" name="view" checked={view === "type"} onChange={() => setView("type")} /><span>En qué está</span></label>
+          </div>
+          {missing > 0 && <p className="note bad" role="alert">No tenemos el tipo de cambio ahora. El total no incluye tus cuentas en dólares.</p>}
+          {g?.partial > 0 && <p className="fine">Tu ganancia no incluye {g.partial === 1 ? "una cuenta" : `${g.partial} cuentas`} sin costo registrado.</p>}
         </section>
-        <section className="list">
-          {groups.length === 0 && <div className="slab empty"><h2>Agrega tu primera cuenta</h2><p>Empieza por la que más usas. Ten a la mano lo que tienes dentro y cuánto vale hoy.</p><button className="btn primary" onClick={() => setAdding(true)}>Agregar cuenta</button></div>}
-          {groups.map((g) => (
-            <div key={g.kind} className="group">
-              <h2><i style={{ background: g.color }} />{g.label}<span>{money(g.mxn, "MXN", 0)}</span></h2>
-              <ul className="slab rows">{g.rows.map((i) => (
-                <li key={i.account.id}><Link href={`/cuenta/${i.account.id}`}>
-                  <span><b>{i.account.name}</b>{i.institution && i.institution !== i.account.name && <small>{i.institution}</small>}{i.estimated && i.value > 0 && <small>Según lo aportado</small>}{i.assets.filter((x) => x.value > 0).length > 0 && <small>{i.assets.filter((x) => x.value > 0).slice(0, 3).map((x) => x.name).join(", ")}{i.assets.filter((x) => x.value > 0).length > 3 ? ` y ${i.assets.filter((x) => x.value > 0).length - 3} más` : ""}</small>}</span>
-                  <span className="right"><b>{i.account.kind === "seguro" && !i.value ? "Protección" : money(i.value, i.account.currency)}</b>
-                    {i.account.currency !== "MXN" && inMxn(i) !== null && <small>{money(inMxn(i), "MXN", 0)} MXN</small>}
-                    {i.gain !== null && <small className={i.gain < 0 ? "down" : "up"}>{i.gain < 0 ? "Pierdes" : "Ganas"} {money(Math.abs(i.gain), i.account.currency)}</small>}</span>
-                </Link></li>
-              ))}</ul>
-            </div>
-          ))}
-        </section>
-      </main>
-      {groups.length > 0 && <button className="fab" aria-label="Agregar cuenta" onClick={() => setAdding(true)}>+</button>}
+        <div className="stack" style={{ gap: 28 }}>
+          <section className="sec"><h2>{view === "place" ? "Tus plataformas" : "Tus activos"}</h2>
+            {view === "place" ? <ul className="card rows">{sorted.map((i) => { const live = i.assets.filter((x) => !x.closed && x.value > 0); return (
+              <li key={i.account.id}><Link className="row" href={`/cuenta/${i.account.id}`}>
+                <span className="ava" style={{ "--k": i.color }}>{initials(i.account.name.replace(/^(Afore|Seguros) /, ""))}</span>
+                <span className="grow"><b>{i.account.name}</b><small>{live.length ? live.slice(0, 2).map((x) => x.name).join(", ") + (live.length > 2 ? ` y ${live.length - 2} más` : "") : KINDS[i.account.kind].label}</small></span>
+                <span className="end"><b>{i.account.kind === "seguro" && !i.value ? "Protección" : money(i.value, i.account.currency)}</b>
+                  {i.gain !== null ? <small className={i.gain < 0 ? "down" : "up"}>{signed(i.gain, i.account.currency)}</small> : mxn > 0 && i.value > 0 && <small>{((toMxn(i) / mxn) * 100).toFixed(1)}% del total</small>}</span>
+                <Icon n="next" className="chev" /></Link></li>); })}</ul>
+            : <ul className="card rows">{typed.map((t) => <li key={t.id} className="row" style={{ minHeight: 54 }}><i className="dot" style={{ "--k": t.color }} /><span className="grow">{t.name}</span><span className="end"><b>{t.text}</b><small>{((t.value / mxn) * 100).toFixed(1)}%</small></span></li>)}</ul>}
+            {fx && items.some((i) => i.account.currency === "USD" || i.assets.some((a) => a.live)) && <p className="fine">Dólar a {money(fx)}. <a href="https://www.exchangerate-api.com" rel="noreferrer" target="_blank">Rates By Exchange Rate API</a></p>}
+          </section>
+          {alerts.length > 0 && <section className="sec"><h2>Fechas de tus seguros</h2><ul className="card rows">{alerts.map((a) => <li key={a.policy.id + a.label}><Link className="row" href={`/cuenta/${a.policy.account_id}`}><span className="grow"><b>{items.find((i) => i.account.id === a.policy.account_id)?.account.name}</b><small className={a.overdue ? "down" : ""}>{a.label} {a.overdue ? "pasó el" : "el"} {day(a.date)}</small></span><Icon n="next" className="chev" /></Link></li>)}</ul></section>}
+          {Profile()}
+        </div>
+      </main>}
+      <Dock />
       {adding && <AddAccount onClose={() => setAdding(false)} />}
     </div>
   );
+
+  function Profile() {
+    return <div className="sec"><h2>Tu perfil</h2><ProfileCard profile={data.profile.risk_profile}>
+      {risky > 0 && <p>Hoy tienes {Math.round(risky * 100)}% de tu dinero en acciones, ETF, FIBRAs y cripto.</p>}
+      {due ? <Link className="btn primary" href="/perfil?nuevo=1">Actualizar mi perfil</Link> : <Link className="link" href="/perfil">Ver mi perfil</Link>}
+      <small>{due ? "Ya pasaron 6 meses. Revisa si algo cambió." : `Te recomendamos revisarlo en ${review.toLocaleDateString("es-MX", { month: "long", year: "numeric" })}.`}</small>
+    </ProfileCard></div>;
+  }
 }

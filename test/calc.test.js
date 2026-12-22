@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { breakdown, byType, holding, riskProfile, summarize, total, upcoming } from "../lib/calc.js";
+import { breakdown, byType, holding, summarize, total, upcoming } from "../lib/calc.js";
+import { evaluate, QUESTIONS, reviewDate } from "../lib/profile.js";
+import { totalGain } from "../lib/calc.js";
 
 let n = 0;
 const at = (d, h = 10) => `${d}T${h}:00:00.${String(++n).padStart(6, "0")}+00:00`;
@@ -60,11 +62,33 @@ test("seguro: solo cuenta el valor de rescate", () => {
 test("total en pesos, por tipo y aviso sin tipo de cambio", () => {
   const i = [{ account: acc("bolsa", "USD"), value: 100, assets: [{ asset_type: "accion", value: 70 }], rest: { value: 30 } }, { account: acc("ahorro"), value: 50, assets: [], rest: { value: 50 } }];
   assert.deepEqual(total(i, 17), { mxn: 1750, missing: 0 }); assert.deepEqual(total(i, null), { mxn: 50, missing: 1 });
-  assert.deepEqual(byType(i, 17), { accion: 1190, sin: 510, efectivo: 50 });
+  assert.deepEqual(byType(i, 17), { accion: 1190, sin: 510, ahorro: 50 });
 });
-test("perfil y vencimientos", () => {
-  assert.equal(riskProfile({ plazo: 0, caida: 2, experiencia: 2, reserva: 2 }), "conservador");
-  assert.equal(riskProfile({ plazo: 1 }), null);
+test("precio de mercado manda sobre el valor escrito", () => {
+  const r = summarize(acc("bolsa"), [tx("saldo_inicial", 800, "2026-01-01", { ...a, quantity: "4" }), tx("venta", 300, "2026-02-01", { ...a, quantity: "1" }), tx("dividendo", 20, "2026-02-02", a)], [snap(900, "2026-01-01", a)], null, [{ ...A, unit: 250 }]);
+  const x = r.assets[0];
+  assert.equal(x.value, 750); assert.equal(x.unit, 250); assert.equal(x.live, true);
+  assert.equal(x.held, 150); // 750 - 3 x 200
+  assert.equal(x.gain, 270); // 750 - (800 - 300) + 20
+});
+test("ganancia total convierte y avisa si falta costo", () => {
+  const i = [{ account: acc("bolsa", "USD"), value: 10, gain: 5, invested: 5 }, { account: acc("ahorro"), value: 9, gain: null }, { account: acc("seguro"), value: 9, gain: null }];
+  assert.deepEqual(totalGain(i, 20), { gain: 100, invested: 100, partial: 1 }); assert.equal(totalGain([i[1]], 20), null);
+});
+const all = (n, x = {}) => ({ ...Object.fromEntries(QUESTIONS.map((q) => [q.id, Math.min(n, q.options.length - 1)])), ...x });
+test("perfil: extremos, topes y dimension que limita", () => {
+  assert.equal(evaluate(all(0)).profile, "conservador"); assert.equal(evaluate(all(3)).profile, "agresivo");
+  assert.equal(evaluate(all(1)).profile, "conservador"); assert.equal(evaluate(all(2)).profile, "crecimiento");
+  assert.equal(evaluate(all(3, { plazo: 0 })).profile, "conservador"); assert.equal(evaluate(all(3, { reserva: 0 })).profile, "moderado");
+  assert.equal(evaluate(all(3, { caida: 0 })).profile, "conservador");
+  const low = evaluate(all(3, { liquidez: 0, ingresos: 0, deudas: 0, proporcion: 0 })); assert.equal(low.profile, "conservador"); assert.match(low.why[0], /más riesgo del que/);
+  assert.equal(evaluate({ plazo: 1 }), null);
+});
+test("revision a seis meses, tambien en fin de mes", () => {
+  const f = (d) => reviewDate(d).toLocaleDateString("sv-SE");
+  assert.equal(f("2026-12-22T12:00:00"), "2027-06-22"); assert.equal(f("2026-08-31T12:00:00"), "2027-02-28");
+});
+test("vencimientos", () => {
   const u = upcoming([{ renews_on: "2027-01-10", matures_on: "2040-01-01" }, { renews_on: "2026-12-01" }], "2026-12-22");
   assert.deepEqual(u.map((x) => [x.date, x.overdue]), [["2026-12-01", true], ["2027-01-10", false]]);
 });

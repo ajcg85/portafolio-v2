@@ -9,7 +9,7 @@ http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d).on('end',async()=>{
  if(u.pathname.startsWith('/auth/v1')){const p=u.pathname.slice(9);
   if(p=='signup'){try{const x=(await pool.query('insert into auth.users(email,pw) values($1,$2) returning *',[j.email,j.password])).rows[0];return send(200,sess(x))}catch{return send(422,{error_code:'user_already_exists',message:'x'})}}
   if(p=='token'){const x=(await pool.query('select * from auth.users where email=$1 and pw=$2',[j.email,j.password])).rows[0];return x?send(200,sess(x)):send(400,{error_code:'invalid_credentials',message:'x'})}
-  return send(p=='logout'?204:200,p=='logout'?undefined:{id:uid(q)})}
+  return p=='logout'?send(204):uid(q)?send(200,{id:uid(q)}):send(401,{})}
  const c=await pool.connect();try{await c.query('begin');const me=uid(q);await c.query('set local role '+(me?'authenticated':'anon'));await c.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:me})]);
   const t=u.pathname.slice(9);let out;
   if(t.startsWith('rpc/')){const k=Object.keys(j||{});out=(await c.query(`select public.${id(t.slice(4))}(${k.map((x,i)=>`${id(x)}=>$${i+1}`)}) v`,k.map(x=>j[x]&&typeof j[x]=='object'?JSON.stringify(j[x]):j[x]))).rows[0].v}

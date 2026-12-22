@@ -2,6 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { supabase, errorText } from "../lib/supabase";
+import { Mark } from "./Icon";
 
 const TEXT = {
   entrar: { title: "Entra a tu portafolio", button: "Entrar" },
@@ -34,15 +35,12 @@ export default function Auth() {
 
   return (
     <main className="auth">
-      <div className="auth-say">
+      <div className="say">
         <p className="brand"><Mark /> Portafolio</p>
-        <h1>Tu dinero está en muchos lugares. Míralo en uno.</h1>
-        <p>Bolsa, fondos, ahorro, cripto, Afore, plan de retiro y seguros. Tú registras los datos; nunca te pediremos la contraseña de tu banco.</p>
-        <div className="groove demo" aria-hidden="true">
-          {["#1746B0", "#3E7BFA", "#38A3C7", "#0F8F83", "#5DB08A", "#C2763A"].map((c, i) => <i key={c} style={{ background: c, flexGrow: [34, 22, 14, 16, 9, 5][i] }} />)}
-        </div>
+        <h1>Todo tu dinero, en un solo lugar.</h1>
+        <p>Bolsa, fondos, ahorro, cripto, Afore y seguros. Tú registras los datos y nunca te pediremos la contraseña de tu banco.</p>
       </div>
-      <form className="slab" onSubmit={submit}>
+      <form className="card" onSubmit={submit}>
         <h2>{TEXT[mode].title}</h2>
         <label>Correo<input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         {mode !== "recuperar" && (
@@ -54,16 +52,12 @@ export default function Auth() {
         {msg && <p className={msg.bad ? "note bad" : "note"} role={msg.bad ? "alert" : "status"}>{msg.text}</p>}
         <button className="btn primary" disabled={busy}>{busy ? "Un momento…" : TEXT[mode].button}</button>
         <div className="links">
-          {mode !== "entrar" && <button type="button" onClick={() => go("entrar")}>Ya tengo cuenta</button>}
-          {mode !== "crear" && <button type="button" onClick={() => go("crear")}>Crear cuenta</button>}
-          {mode === "entrar" && <button type="button" onClick={() => go("recuperar")}>Olvidé mi contraseña</button>}
+          {mode !== "entrar" && <button type="button" className="link" onClick={() => go("entrar")}>Ya tengo cuenta</button>}
+          {mode !== "crear" && <button type="button" className="link" onClick={() => go("crear")}>Crear cuenta</button>}
+          {mode === "entrar" && <button type="button" className="link" onClick={() => go("recuperar")}>Olvidé mi contraseña</button>}
         </div>
         <p className="fine"><Link href="/privacidad">Privacidad</Link> <Link href="/terminos">Términos</Link></p>
       </form>
     </main>
   );
-}
-
-export function Mark() {
-  return <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="3" width="24" height="5" rx="2.5" fill="#1746B0" /><rect x="1" y="10.5" width="17" height="5" rx="2.5" fill="#3E7BFA" /><rect x="1" y="18" width="10" height="5" rx="2.5" fill="#38A3C7" /></svg>;
 }

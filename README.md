@@ -12,3 +12,6 @@ Aviso de privacidad y términos revisados, correo propio (SMTP), licencia de pre
 
 ## Usuarios de prueba
 `test/e2e` recorre la app con cinco personas ficticias (`people.cjs`) contra un Postgres local y un simulador de Supabase (`api.cjs`). Nunca usa la base real.
+
+## Precios de mercado
+`/api/quotes` usa `FINNHUB_KEY` (plan gratuito: solo uso personal). **Antes de dar acceso a otra persona hay que quitar esa variable o contratar una licencia comercial.** Sin la variable, la app usa los valores que cada quien escribe.
