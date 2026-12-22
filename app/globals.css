@@ -15,7 +15,7 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:
 .card{background:var(--card);border-radius:20px;box-shadow:var(--shade);padding:20px}
 form,.stack{display:grid;gap:20px;align-content:start}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 22px;border-radius:25px;background:var(--fill);color:var(--ink);font-weight:600;text-align:center}
-.btn.primary{background:var(--accent);color:var(--on)}.btn.small{min-height:44px;padding:0 18px;font-size:15px}.btn.danger{color:var(--down)}.btn:disabled{opacity:.4;cursor:default}.btn:active{opacity:.7}
+.btn.primary{background:var(--accent);color:var(--on)}.btn.small{min-height:44px;padding:0 18px;font-size:15px}.btn.solid-danger{background:#C9252D;color:#fff}.btn.danger{color:var(--down)}.btn:disabled{opacity:.4;cursor:default}.btn:active{opacity:.7}
 .link{color:var(--accent);min-height:44px;display:inline-flex;align-items:center}.link.down{color:var(--down)}.links{display:flex;flex-wrap:wrap;gap:0 22px}
 label{display:grid;gap:8px;font-size:15px;font-weight:600;align-content:start}label small{font-size:13px}
 input:not([type=radio],[type=checkbox]),select,.money{width:100%;min-width:0;min-height:50px;border:1px solid transparent;border-radius:12px;background:var(--fill);padding:0 14px;font-size:17px;font-weight:400;appearance:none;-webkit-appearance:none}

@@ -19,7 +19,6 @@ export default function Account() {
   const router = useRouter();
   const { items, reload } = useApp();
   const [sheet, setSheet] = useState(null);
-  const [error, setError] = useState("");
   const [picked, setPicked] = useState(null); // null: sin seleccionar
   const item = items.find((i) => i.account.id === id);
   if (!item) return <div className="center"><p>Esta cuenta no existe o la borraste.</p><Link className="btn" href="/">Ver mis cuentas</Link></div>;
@@ -32,28 +31,18 @@ export default function Account() {
     .sort((x, y) => y.date.localeCompare(x.date) || y.created_at.localeCompare(x.created_at));
   const close = () => setSheet(null);
 
-  const remove = async (table, rowId, question) => {
-    if (!window.confirm(question)) return;
-    setError("");
-    const { error } = await supabase.from(table).delete().eq("id", rowId);
-    if (error) return setError(errorText(error));
-    close();
-    if (table === "accounts") router.push("/");
-    await reload();
-  };
+  // Pide confirmacion dentro de la app: iOS puede bloquear la del navegador.
+  const ask = (title, text, jobs, after) => setSheet({ is: "confirm", title, text, jobs, after });
+  const remove = (table, rowId, title, text) => ask(title, text, () => [supabase.from(table).delete().eq("id", rowId)], () => { if (table === "accounts") router.push("/"); });
   const curOf = (assetId) => assets.find((x) => x.id === assetId)?.currency || a.currency;
   const keys = [...live.map((x) => x.id), ...(loose ? [REST] : [])];
   const toggle = (k) => setPicked(picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k]);
-  const removePicked = async () => {
-    const ids = picked.filter((k) => k !== REST), names = picked.map((k) => (k === REST ? "Sin desglosar" : nameOf(k))).join(", ");
-    if (!window.confirm(`¿Borrar ${names} de ${a.name}, con su historial? No se puede deshacer.`)) return;
-    setError("");
-    const jobs = [];
-    if (ids.length) jobs.push(supabase.from("assets").delete().in("id", ids));
-    if (picked.includes(REST)) for (const t of ["transactions", "balance_snapshots"]) jobs.push(supabase.from(t).delete().eq("account_id", a.id).is("asset_id", null));
-    const bad = (await Promise.all(jobs)).find((x) => x.error);
-    if (bad) setError(errorText(bad.error)); else setPicked(null);
-    await reload();
+  const removePicked = () => {
+    const ids = picked.filter((k) => k !== REST), names = picked.map((k) => (k === REST ? "lo que está sin desglosar" : nameOf(k))).join(", ");
+    ask(picked.length === 1 ? `¿Borrar ${names}?` : `¿Borrar ${picked.length} activos?`, `Se borra ${names} de ${a.name}, con su historial.`, () => [
+      ...(ids.length ? [supabase.from("assets").delete().in("id", ids)] : []),
+      ...(picked.includes(REST) ? ["transactions", "balance_snapshots"].map((t) => supabase.from(t).delete().eq("account_id", a.id).is("asset_id", null)) : []),
+    ], () => setPicked(null));
   };
   const open = assets.find((x) => x.id === sheet?.asset);
   const c = a.currency;
@@ -73,7 +62,6 @@ export default function Account() {
           </div>
           {seguro ? <div className="stack" style={{ marginTop: 20 }}><Policy p={policy} cur={c} /><button className="btn primary" onClick={() => setSheet({ is: "policy" })}>Editar seguro</button></div>
             : <div className="acts">{[["assets", "plus", "Agregar activos"], ["tx", "swap", "Registrar movimiento"], ["values", "refresh", "Actualizar valores"]].map(([is, icon, text], i) => <button key={is} className={i ? "" : "main"} onClick={() => setSheet({ is })}><span><Icon n={icon} /></span><span>{text}</span></button>)}</div>}
-          {error && <p className="note bad" role="alert">{error}</p>}
         </section>
         <div className="stack" style={{ gap: 28 }}>
           {!seguro && live.length === 0 && loose && <div className="note"><b>Solo tenemos el total de esta cuenta.</b> Agrega tus activos para ver en qué se divide. Se descuentan del total, no se suman dos veces.</div>}
@@ -94,14 +82,15 @@ export default function Account() {
           {history.length > 0 && <details><summary>Historial<Icon n="next" /></summary><ul className="card rows">{history.map((h) => {
             const snap = h.table === "balance_snapshots", amount = snap ? h.value : h.amount;
             return <li key={h.id} className="row"><span className="grow"><b>{snap ? "Valor" : TX[h.kind]}{h.asset_id ? `: ${nameOf(h.asset_id)}` : ""}</b><small>{day(h.date)}{h.quantity ? `, ${qty(Number(h.quantity))}` : ""}</small>{h.note && <small>{h.note}</small>}</span>
-              <span className="end"><b>{amount === null ? "Sin costo" : money(Number(amount), curOf(h.asset_id))}</b><button className="link down" style={{ fontSize: 15 }} onClick={() => remove(h.table, h.id, "¿Borrar este registro? Los totales se vuelven a calcular. No se puede deshacer.")}>Borrar</button></span></li>;
+              <span className="end"><b>{amount === null ? "Sin costo" : money(Number(amount), curOf(h.asset_id))}</b><button className="link down" style={{ fontSize: 15 }} onClick={() => remove(h.table, h.id, "¿Borrar este registro?", "Los totales se vuelven a calcular.")}>Borrar</button></span></li>;
           })}</ul></details>}
-          <div className="links" style={{ padding: "0 4px" }}><button className="link" onClick={() => setSheet({ is: "name" })}>Cambiar nombre</button><button className="link down" onClick={() => remove("accounts", a.id, `¿Borrar ${a.name} y todo su historial? No se puede deshacer.`)}>Borrar toda la cuenta</button></div>
+          <div className="links" style={{ padding: "0 4px" }}><button className="link" onClick={() => setSheet({ is: "name" })}>Cambiar nombre</button><button className="link down" onClick={() => remove("accounts", a.id, `¿Borrar ${a.name}?`, "Se borran todos sus activos y su historial.")}>Borrar toda la cuenta</button></div>
         </div>
       </main>
       {sheet?.is === "assets" && <AssetsSheet a={a} rest={rest} taken={assets} onClose={close} />}
       {sheet?.is === "values" && <ValuesSheet a={a} live={live} rest={rest} onClose={close} />}
       {sheet?.is === "tx" && <TxSheet key={sheet.asset + sheet.kind} a={a} live={live} rest={rest} loose={loose} start={sheet} onClose={close} onNew={() => setSheet({ is: "assets" })} />}
+      {sheet?.is === "confirm" && <ConfirmSheet {...sheet} onClose={close} />}
       {sheet?.is === "move" && <MoveSheet a={a} assets={assets.filter((x) => sheet.ids.includes(x.id))} onClose={close} />}
       {sheet?.is === "policy" && <PolicySheet a={a} policy={policy} onClose={close} />}
       {sheet?.is === "name" && <NameSheet row={a} onClose={close} />}
@@ -112,7 +101,7 @@ export default function Account() {
         <dl className="card facts" style={{ padding: "4px 20px" }}>{[["Has puesto", open.known && money(open.invested, open.currency)], ["Costo promedio", open.average && money(open.average, open.currency)], ["Dividendos e intereses", open.income > 0 && money(open.income, open.currency)], ["Precio", open.live ? "Automático" : open.asOf && `Lo escribiste el ${day(open.asOf)}`]].filter((r) => r[1]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         {!open.known && <p className="note">Dinos cuánto pusiste para calcular tu ganancia.</p>}
         <div className="two" style={{ gridTemplateColumns: `repeat(${movesFor(open).length},1fr)`, gap: 10 }}>{movesFor(open).map((k) => <button key={k} className="btn small" style={{ padding: "0 8px" }} onClick={() => setSheet({ is: "tx", asset: open.id, kind: k })}>{TX[k]}</button>)}</div>
-        <div className="links"><button className="link" onClick={() => setSheet({ is: "fix", asset: open.id })}>Corregir datos, moneda o costo</button><button className="link" onClick={() => setSheet({ is: "move", ids: [open.id] })}>Mover a otra plataforma</button><button className="link down" onClick={() => remove("assets", open.id, `¿Borrar ${open.name} y su historial? Úsalo si lo capturaste mal; si lo vendiste, registra la venta. No se puede deshacer.`)}>Borrar activo</button></div>
+        <div className="links"><button className="link" onClick={() => setSheet({ is: "fix", asset: open.id })}>Corregir datos, moneda o costo</button><button className="link" onClick={() => setSheet({ is: "move", ids: [open.id] })}>Mover a otra plataforma</button><button className="link down" onClick={() => remove("assets", open.id, `¿Borrar ${open.name}?`, "Se borra con su historial. Si lo vendiste, mejor registra la venta para conservar tu ganancia.")}>Borrar activo</button></div>
       </div></Sheet>}
     </div>
   );
@@ -268,6 +257,26 @@ function FixSheet({ x, a, moved, first, onClose }) {
       {moved ? <small>Ya tiene movimientos, así que no se puede cambiar. Bórralo y agrégalo de nuevo.</small> : f.currency !== x.currency && <small>El costo no se convierte: escribe abajo lo que pusiste en {f.currency === "USD" ? "dólares" : "pesos"}.</small>}</div>
     {first && <Money label={first.quantity ? "Precio de compra de cada una" : "¿Cuánto pusiste al inicio?"} currency={f.currency} value={f.cost} onChange={set("cost")} hint="Sin contar las compras que registraste después." />}
   </div>{foot("Guardar")}</form></Sheet>;
+}
+
+function ConfirmSheet({ title, text, jobs, after, onClose }) {
+  const { reload, setToast } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const go = async () => {
+    setBusy(true); setError("");
+    try {
+      const bad = (await Promise.all(jobs())).find((x) => x.error);
+      if (bad) throw bad.error;
+      after?.(); await reload(); onClose(); setToast("Borrado");
+    } catch (e) { setError(errorText(e)); setBusy(false); }
+  };
+  return <Sheet title={title} onClose={onClose}><div className="stack">
+    <p style={{ textAlign: "center" }}>{text} No se puede deshacer.</p>
+    {error && <p className="note bad" role="alert">{error}</p>}
+    <button className="btn solid-danger" disabled={busy} onClick={go}>{busy ? "Borrando…" : "Borrar"}</button>
+    <button className="btn" disabled={busy} onClick={onClose}>Cancelar</button>
+  </div></Sheet>;
 }
 
 function MoveSheet({ a, assets, onClose }) {
