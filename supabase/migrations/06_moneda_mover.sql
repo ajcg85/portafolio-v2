@@ -27,7 +27,10 @@ begin
       values (p_account_id, r.name, r.asset_type, r.market, coalesce(r.currency, v_cur)) returning id into v_id;
     insert into public.transactions (account_id, asset_id, kind, quantity, amount, occurred_on)
       values (p_account_id, v_id, 'saldo_inicial', r.quantity, r.cost, p_as_of);
-    insert into public.balance_snapshots (account_id, asset_id, as_of, value) values (p_account_id, v_id, p_as_of, r.value);
+    -- Sin valor de hoy se usa el costo hasta tener precio
+    if r.value is not null then
+      insert into public.balance_snapshots (account_id, asset_id, as_of, value) values (p_account_id, v_id, p_as_of, r.value);
+    end if;
   end loop;
   if p_transfer > 0 then
     insert into public.transactions (account_id, kind, amount, occurred_on) values (p_account_id, 'traspaso', p_transfer, p_as_of);
