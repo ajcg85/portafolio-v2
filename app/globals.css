@@ -40,5 +40,11 @@ fieldset{border:0;padding:0;display:grid;gap:.2rem}legend{font-weight:600;margin
 .sheet{border:0;background:var(--base);color:var(--ink);width:100%;max-width:560px;max-height:92dvh;padding:1.25rem;border-radius:26px 26px 0 0;margin:auto auto 0;overflow:auto}.sheet::backdrop{background:#10254A99}.sheet header{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1.25rem}
 .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:1rem;padding:.25rem}.pick{justify-content:flex-start;text-align:left}
 .seg{display:flex;border-radius:14px;box-shadow:var(--press);padding:5px;gap:4px}.seg label{flex:1}.seg input{position:absolute;opacity:0}.seg span{display:grid;place-items:center;min-height:44px;border-radius:10px}.seg input:checked+span{background:var(--blue);color:#fff}.seg input:focus-visible+span{outline:3px solid #3E7BFA;outline-offset:2px}
+.seg.slim{max-width:300px;margin:0 0 1rem}.seg.slim span{min-height:44px;font-weight:500}
+.added{border-top:1px solid #BCCBE3}.added li{display:flex;justify-content:space-between;gap:1rem;padding:.6rem 0;border-bottom:1px solid #BCCBE3}.added span{min-width:0;overflow-wrap:anywhere}.added .text{display:block;margin-left:auto}.added .sum{font-weight:600}
+.asset{gap:1.1rem}.asset .btn{justify-self:start}
+.rowbtn{width:100%;display:flex;justify-content:space-between;gap:1rem;padding:.9rem 0;background:none;border:0;text-align:left}
+details{display:grid;gap:.75rem}summary{font-weight:700;font-size:1.1rem;min-height:44px;display:flex;align-items:center;cursor:pointer}summary::before{content:"+";width:1.4rem}details[open] summary::before{content:"\2212"}
+.links .down{color:var(--down)}.sheet .actions{margin:1.25rem 0 .75rem}
 .empty p{color:var(--soft)}
 @media(min-width:820px){.auth{grid-template-columns:1.15fr 1fr;gap:4rem}.home,.detail{grid-template-columns:1fr 1.15fr;gap:4rem}.worth,.detail section:first-child{position:sticky;top:1.5rem;align-self:start}.sheet{margin:auto;border-radius:26px}.big{font-size:3.4rem}}

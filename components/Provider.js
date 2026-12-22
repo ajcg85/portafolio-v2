@@ -28,12 +28,12 @@ export function Provider({ children }) {
   const reload = useCallback(async () => {
     if (!uid) return;
     try {
-      const [profile, consents, institutions, accounts, txs, snaps, policies] = await Promise.all([
+      const [profile, consents, institutions, accounts, assets, txs, snaps, policies] = await Promise.all([
         fetchAll("profiles", ["user_id"]), fetchAll("consents", ["id"]), fetchAll("institutions", ["name", "id"]),
-        fetchAll("accounts", ["created_at", "id"]), fetchAll("transactions", ["created_at", "id"]),
+        fetchAll("accounts", ["created_at", "id"]), fetchAll("assets", ["created_at", "id"]), fetchAll("transactions", ["created_at", "id"]),
         fetchAll("balance_snapshots", ["created_at", "id"]), fetchAll("insurance_policies", ["created_at", "id"]),
       ]);
-      setData({ uid, profile: profile[0] || null, consents, institutions, accounts, txs, snaps, policies });
+      setData({ uid, profile: profile[0] || null, consents, institutions, accounts, assets, txs, snaps, policies });
       setError("");
     } catch (e) { setError(errorText(e)); }
   }, [uid]);
@@ -47,12 +47,16 @@ export function Provider({ children }) {
 
   const items = useMemo(() => {
     if (!data) return [];
-    const by = (rows) => Map.groupBy ? Map.groupBy(rows, (r) => r.account_id) : rows.reduce((m, r) => m.set(r.account_id, [...(m.get(r.account_id) || []), r]), new Map());
-    const t = by(data.txs), s = by(data.snaps), p = by(data.policies);
+    const by = (rows) => {
+      const m = new Map();
+      for (const r of rows) m.has(r.account_id) ? m.get(r.account_id).push(r) : m.set(r.account_id, [r]);
+      return m;
+    };
+    const t = by(data.txs), s = by(data.snaps), p = by(data.policies), as = by(data.assets);
     const names = new Map(data.institutions.map((i) => [i.id, i.name]));
     return data.accounts.map((account) => {
       const txs = t.get(account.id) || [], snaps = s.get(account.id) || [], policy = p.get(account.id)?.[0];
-      return { account, institution: names.get(account.institution_id), txs, snaps, policy, ...summarize(account, txs, snaps, policy) };
+      return { account, institution: names.get(account.institution_id), txs, snaps, policy, ...summarize(account, txs, snaps, policy, as.get(account.id)) };
     });
   }, [data]);
 

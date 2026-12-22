@@ -9,3 +9,6 @@ App multiusuario para reunir inversiones, Afore, PPR y seguros. Next.js + Supaba
 
 ## Antes de abrir al público
 Aviso de privacidad y términos revisados, correo propio (SMTP), licencia de precios de mercado y Vercel Pro.
+
+## Usuarios de prueba
+`test/e2e` recorre la app con cinco personas ficticias (`people.cjs`) contra un Postgres local y un simulador de Supabase (`api.cjs`). Nunca usa la base real.
