@@ -10,6 +10,14 @@ http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d).on('end',async()=>{
   if(p=='signup'){try{const x=(await pool.query('insert into auth.users(email,pw) values($1,$2) returning *',[j.email,j.password])).rows[0];return send(200,sess(x))}catch{return send(422,{error_code:'user_already_exists',message:'x'})}}
   if(p=='token'){const x=(await pool.query('select * from auth.users where email=$1 and pw=$2',[j.email,j.password])).rows[0];return x?send(200,sess(x)):send(400,{error_code:'invalid_credentials',message:'x'})}
   return p=='logout'?send(204):uid(q)?send(200,{id:uid(q)}):send(401,{})}
+ if(u.pathname=='/v1/messages'){const m=j.messages[0].content,ask=m.at(-1).text,docs=m.slice(0,-1),h={legible:true,correcto:true};global.ai=(global.ai||[]).concat({model:j.model,n:docs.length,types:docs.map(d=>d.source.media_type),size:docs.map(d=>d.source.data.length)});
+  const raw=Buffer.from(docs[0].source.data,'base64').toString('latin1');let o;
+  if(raw.includes('ILEGIBLE'))o={...h,legible:false};
+  else if(/Afore mexicana/.test(ask)){const v2=raw.includes('SEGUNDO');o={...h,institucion:'AFORE SURA, S.A. DE C.V.',fecha_corte:v2?'2026-12-20':'2026-08-31',retiro:j.model.includes('haiku')&&!v2?20000:v2?210000:200000,voluntario:10000,vivienda:v2?95000:90000,vivienda_fondo:'infonavit',total:v2?315000:300000}}
+  else if(/carátula de una póliza/.test(ask))o={...h,institucion:'MetLife México, S.A.',moneda:'MXN',tipo:'vida',suma_asegurada:2000000,valor_rescate:45000,prima:18000,frecuencia:'anual',renovacion:'2027-01-15',vencimiento:null};
+  else o={...h,institucion:'GBM Grupo Bursátil Mexicano',fecha_corte:'2026-11-30',moneda:'MXN',total:62000,activos:[{tipo:'accion',nombre:'AAPL *',en_eeuu:true,cantidad:10,costo_promedio:3000,costo_total:null,valor:41000},{tipo:'fondo',nombre:'GBMCRE',en_eeuu:false,cantidad:null,costo_promedio:null,costo_total:20000,valor:21000}]};
+  return send(200,{stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify(o)}]})}
+ if(u.pathname=='/ai')return send(200,global.ai||[]);
  const c=await pool.connect();try{await c.query('begin');const me=uid(q);await c.query('set local role '+(me?'authenticated':'anon'));await c.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:me})]);
   const t=u.pathname.slice(9);let out;
   if(t.startsWith('rpc/')){const k=Object.keys(j||{});out=(await c.query(`select public.${id(t.slice(4))}(${k.map((x,i)=>`${id(x)}=>$${i+1}`)}) v`,k.map(x=>x!='p_ids'&&j[x]&&typeof j[x]=='object'?JSON.stringify(j[x]):j[x]))).rows[0].v}

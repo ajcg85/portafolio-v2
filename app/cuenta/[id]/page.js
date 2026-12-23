@@ -6,6 +6,8 @@ import { useApp } from "../../../components/Provider";
 import Icon from "../../../components/Icon";
 import Sheet, { Currency, Money } from "../../../components/Sheet";
 import AssetEditor, { blank, collect, draftValue, worthOf } from "../../../components/AssetEditor";
+import DocFlow, { useDocs } from "../../../components/DocFlow";
+import { RETIREMENT } from "../../../lib/documents";
 import PolicyFields, { cleanPolicy, emptyPolicy } from "../../../components/PolicyFields";
 import { breakdown, rate } from "../../../lib/calc";
 import { supabase, errorText } from "../../../lib/supabase";
@@ -20,6 +22,7 @@ export default function Account() {
   const { items, reload } = useApp();
   const [sheet, setSheet] = useState(null);
   const [picked, setPicked] = useState(null); // null: sin seleccionar
+  const docs = useDocs();
   const item = items.find((i) => i.account.id === id);
   if (!item) return <div className="center"><p>Esta cuenta no existe o la borraste.</p><Link className="btn" href="/">Ver mis cuentas</Link></div>;
   const { account: a, policy, txs, snaps, assets, rest } = item;
@@ -59,9 +62,10 @@ export default function Account() {
             {!seguro && <><p className="big">{money(item.value, c)}</p>
               {item.gain !== null && <p className={item.gain < 0 ? "pill down" : "pill up"}>{signed(item.gain, c)} ({pct(item.gain / item.invested)})</p>}
               {item.value > 0 && <small>{item.estimated ? "Falta el precio de hoy de algunos activos. Mientras, contamos lo que pusiste." : item.asOf ? `${auto ? "Precios de mercado y valores" : "Valores"} del ${day(item.asOf)}` : "Con precios de mercado"}</small>}</>}
+            {live.some((x) => x.asset_type === "vivienda" && x.value > 0) && <small>Incluye {money(live.filter((x) => x.asset_type === "vivienda").reduce((s, x) => s + x.worth, 0), c)} de vivienda</small>}
           </div>
-          {seguro ? <div className="stack" style={{ marginTop: 20 }}><Policy p={policy} cur={c} /><button className="btn primary" onClick={() => setSheet({ is: "policy" })}>Editar seguro</button></div>
-            : <div className="acts">{[["assets", "plus", "Agregar activos"], ["tx", "swap", "Registrar movimiento"], ["values", "refresh", "Actualizar valores"]].map(([is, icon, text], i) => <button key={is} className={i ? "" : "main"} onClick={() => setSheet({ is })}><span><Icon n={icon} /></span><span>{text}</span></button>)}</div>}
+          {seguro ? <div className="stack" style={{ marginTop: 20 }}><Policy p={policy} cur={c} /><button className="btn primary" onClick={() => setSheet({ is: "policy" })}>Editar seguro</button>{docs && <button className="btn" onClick={() => setSheet({ is: "doc" })}>Subir póliza nueva</button>}</div>
+            : <div className="acts">{[["assets", "plus", "Agregar activos"], ["tx", "swap", "Registrar movimiento"], ["values", "refresh", "Actualizar valores"], ...(docs && a.kind !== "otro" ? [["doc", "layers", "Subir estado"]] : [])].map(([is, icon, text], i) => <button key={is} className={i ? "" : "main"} onClick={() => setSheet({ is })}><span><Icon n={icon} /></span><span>{text}</span></button>)}</div>}
         </section>
         <div className="stack" style={{ gap: 28 }}>
           {!seguro && live.length === 0 && loose && <div className="note"><b>Solo tenemos el total de esta cuenta.</b> Agrega tus activos para ver en qué se divide. Se descuentan del total, no se suman dos veces.</div>}
@@ -72,9 +76,9 @@ export default function Account() {
             <ul className="card rows">
             {live.map((x) => <li key={x.id}><button className="holding" {...(picked ? { role: "checkbox", "aria-checked": picked.includes(x.id), "aria-label": x.name } : {})} onClick={() => (picked ? toggle(x.id) : setSheet({ is: "asset", asset: x.id }))}>
               <span className="line">{picked ? <Tick on={picked.includes(x.id)} /> : <span className="ava sm" style={{ "--k": item.color }}>{initials(x.name)}</span>}
-                <span className="grow"><b>{x.name}</b><small>{x.quantity !== null ? count(x) : ASSETS[x.asset_type].one}</small></span>
+                <span className="grow"><b>{x.name}</b>{(x.quantity !== null || ASSETS[x.asset_type].one !== x.name) && <small>{x.quantity !== null ? count(x) : ASSETS[x.asset_type].one}</small>}</span>
                 <span className="end"><b>{money(x.value, x.currency)}</b>{x.currency !== c && x.rate > 0 && <small>{money(x.worth, c)}{c === "MXN" ? " en pesos" : ""}</small>}<small>{item.value > 0 ? ((x.worth / item.value) * 100).toFixed(1) : 0}% de la cuenta</small></span></span>
-              {!picked && <Trio x={x} />}
+              {!picked && !(RETIREMENT.includes(x.asset_type) && !x.known) && <Trio x={x} />}
             </button></li>)}
             {loose && <li>{picked ? <button className="row" role="checkbox" aria-checked={picked.includes(REST)} onClick={() => toggle(REST)}><Tick on={picked.includes(REST)} /><span className="grow"><b>Sin desglosar</b></span><b>{money(rest.value, c)}</b></button>
               : <div className="row"><span className="ava sm"><Icon n="dots" /></span><span className="grow"><b>Sin desglosar</b><small>Falta decir en qué está</small></span><span className="end"><b>{money(rest.value, c)}</b></span></div>}</li>}
@@ -90,6 +94,7 @@ export default function Account() {
       {sheet?.is === "assets" && <AssetsSheet a={a} rest={rest} taken={assets} onClose={close} />}
       {sheet?.is === "values" && <ValuesSheet a={a} live={live} rest={rest} onClose={close} />}
       {sheet?.is === "tx" && <TxSheet key={sheet.asset + sheet.kind} a={a} live={live} rest={rest} loose={loose} start={sheet} onClose={close} onNew={() => setSheet({ is: "assets" })} />}
+      {sheet?.is === "doc" && <DocFlow kind={a.kind} item={item} onClose={close} />}
       {sheet?.is === "confirm" && <ConfirmSheet {...sheet} onClose={close} />}
       {sheet?.is === "move" && <MoveSheet a={a} assets={assets.filter((x) => sheet.ids.includes(x.id))} onClose={close} />}
       {sheet?.is === "policy" && <PolicySheet a={a} policy={policy} onClose={close} />}
@@ -97,9 +102,9 @@ export default function Account() {
       {sheet?.is === "fix" && open && <FixSheet x={open} a={a} moved={txs.some((t) => t.asset_id === open.id && t.kind !== "saldo_inicial")} first={txs.find((t) => t.asset_id === open.id && t.kind === "saldo_inicial")} onClose={close} />}
       {sheet?.is === "asset" && open && <Sheet title={open.name} onClose={() => setSheet((s) => (s?.is === "asset" ? null : s))}><div className="stack">
         <div className="top3"><p className="big" style={{ marginTop: 0 }}>{money(open.value, open.currency)}</p><small>{open.quantity !== null ? count(open) : ASSETS[open.asset_type].one}</small></div>
-        <div className="card"><Trio x={open} /></div>
+        {!(RETIREMENT.includes(open.asset_type) && !open.known) && <div className="card"><Trio x={open} /></div>}
         <dl className="card facts" style={{ padding: "4px 20px" }}>{[["Has puesto", open.known && money(open.invested, open.currency)], ["Costo promedio", open.average && money(open.average, open.currency)], ["Dividendos e intereses", open.income > 0 && money(open.income, open.currency)], ["Precio", open.live ? "Automático" : open.asOf && `Lo escribiste el ${day(open.asOf)}`]].filter((r) => r[1]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-        {!open.known && <p className="note">Dinos cuánto pusiste para calcular tu ganancia.</p>}
+        {!open.known && !RETIREMENT.includes(open.asset_type) && <p className="note">Dinos cuánto pusiste para calcular tu ganancia.</p>}
         <div className="two" style={{ gridTemplateColumns: `repeat(${movesFor(open).length},1fr)`, gap: 10 }}>{movesFor(open).map((k) => <button key={k} className="btn small" style={{ padding: "0 8px" }} onClick={() => setSheet({ is: "tx", asset: open.id, kind: k })}>{TX[k]}</button>)}</div>
         <div className="links"><button className="link" onClick={() => setSheet({ is: "fix", asset: open.id })}>Corregir datos, moneda o costo</button><button className="link" onClick={() => setSheet({ is: "move", ids: [open.id] })}>Mover a otra plataforma</button><button className="link down" onClick={() => remove("assets", open.id, `¿Borrar ${open.name}?`, "Se borra con su historial. Si lo vendiste, mejor registra la venta para conservar tu ganancia.")}>Borrar activo</button></div>
       </div></Sheet>}

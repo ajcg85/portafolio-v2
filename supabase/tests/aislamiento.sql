@@ -9,9 +9,10 @@ begin
   acc := public.create_account('seg-gnp','A','seguro','MXN',10,20,current_date,'{"policy_type":"vida","insured_amount":100}','[{"name":"X","asset_type":"accion","quantity":1,"value":5,"cost":4}]');
   select array_agg(id) into ids from public.assets;
   insert into public.profiles(display_name) values ('A');
-  insert into public.consents(document,version) values ('terminos','1');
+  insert into public.consents(document,version) values ('terminos','1'),('lectura_ia','1');
+  perform public.start_document_read('afore');
   perform set_config('request.jwt.claims', json_build_object('sub',b,'role','authenticated')::text, true);
-  foreach t in array array['profiles','accounts','assets','transactions','balance_snapshots','insurance_policies','consents'] loop
+  foreach t in array array['profiles','accounts','assets','transactions','balance_snapshots','insurance_policies','document_reads','consents'] loop
     execute format('select count(*) from public.%I', t) into n; if n <> 0 then bad := bad+1; r := r||' B lee '||t; end if;
   end loop;
   update public.accounts set name='x' where id=acc; get diagnostics n = row_count; if n<>0 then bad:=bad+1; r:=r||' B edita'; end if;
@@ -27,7 +28,7 @@ begin
   select count(*) into n from auth.users where id=a; if n<>1 then bad:=bad+1; r:=r||' B borro a A'; end if;
   select count(*) into n from auth.users where id=b; if n<>0 then bad:=bad+1; r:=r||' B no se borro'; end if;
   execute 'set local role anon'; perform set_config('request.jwt.claims','{"role":"anon"}', true);
-  foreach t in array array['profiles','accounts','assets','transactions','balance_snapshots','insurance_policies','consents','institutions'] loop
+  foreach t in array array['profiles','accounts','assets','transactions','balance_snapshots','insurance_policies','document_reads','consents','institutions'] loop
     begin execute format('select 1 from public.%I', t); bad:=bad+1; r:=r||' anon lee '||t; exception when insufficient_privilege then null; end;
   end loop;
   begin perform public.delete_my_account(); bad:=bad+1; r:=r||' anon borra'; exception when insufficient_privilege then null; end;
