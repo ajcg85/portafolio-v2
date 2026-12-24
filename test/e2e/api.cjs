@@ -14,7 +14,7 @@ http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d).on('end',async()=>{
   const raw=Buffer.from(docs[0].source.data,'base64').toString('latin1');let o;
   if(raw.includes('ILEGIBLE'))o={...h,legible:false};
   else if(/Afore mexicana/.test(ask)){const v2=raw.includes('SEGUNDO');o={...h,institucion:'AFORE SURA, S.A. DE C.V.',fecha_corte:v2?'2026-12-20':'2026-08-31',retiro:j.model.includes('haiku')&&!v2?20000:v2?210000:200000,voluntario:10000,vivienda:v2?95000:90000,vivienda_fondo:'infonavit',total:v2?315000:300000}}
-  else if(/carátula de una póliza/.test(ask))o={...h,institucion:'MetLife México, S.A.',moneda:'MXN',tipo:'vida',suma_asegurada:2000000,valor_rescate:45000,prima:18000,frecuencia:'anual',renovacion:'2027-01-15',vencimiento:null};
+  else if(/un documento de seguro/.test(ask))o={...h,institucion:'MetLife México, S.A.',moneda:'MXN',tipo:'vida',suma_asegurada:2000000,valor_rescate:45000,prima:18000,frecuencia:'anual',renovacion:'2027-01-15',vencimiento:null};
   else o={...h,institucion:'GBM Grupo Bursátil Mexicano',fecha_corte:'2026-11-30',moneda:'MXN',total:62000,activos:[{tipo:'accion',nombre:'AAPL *',en_eeuu:true,cantidad:10,costo_promedio:3000,costo_total:null,valor:41000},{tipo:'fondo',nombre:'GBMCRE',en_eeuu:false,cantidad:null,costo_promedio:null,costo_total:20000,valor:21000}]};
   return send(200,{stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify(o)}]})}
  if(u.pathname=='/ai')return send(200,global.ai||[]);

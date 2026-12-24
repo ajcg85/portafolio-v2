@@ -30,6 +30,13 @@ test("ilegible, equivocado o respuesta rara", () => {
   assert.equal(clean("afore", { ...H, legible: false }, T).error, "unreadable"); assert.equal(clean("afore", { ...H, correcto: false }, T).error, "wrong");
   assert.equal(clean("bolsa", { ...H, activos: [] }, T).error, "unreadable"); assert.equal(clean("bolsa", null, T).error, "unreadable");
 });
+test("seguro: estado de cuenta con inversion, UDIS y plan de retiro", () => {
+  const s = (x) => clean("seguro", { ...H, producto: "seguro", moneda: "MXN", tipo: "vida", suma_asegurada: null, valor_rescate: null, saldo_invertido: null, prima: null, frecuencia: "no_dice", renovacion: null, vencimiento: null, ...x }, T);
+  assert.equal(s({ valor_rescate: 45000 }).policy.surrender_value, 45000); // antes se rechazaba
+  const i = s({ producto: "seguro_con_inversion", saldo_invertido: 80000 }); assert.equal(i.policy.surrender_value, null); assert.match(i.warnings[0], /80,000/);
+  const u = s({ moneda: "UDI", suma_asegurada: 100000, valor_rescate: 5000 }); assert.equal(u.policy.surrender_value, null); assert.equal(u.policy.insured_amount, null); assert.match(u.warnings[0], /UDIS/);
+  assert.match(s({ producto: "plan_de_retiro", prima: 100 }).warnings[0], /Plan de retiro/); assert.equal(s({}).error, "unreadable");
+});
 test("seguro: rescate vacio no se inventa", () => {
   const p = clean("seguro", { ...H, moneda: "MXN", tipo: "Vida", suma_asegurada: 2e6, valor_rescate: null, prima: 1500, frecuencia: "no_dice", renovacion: "2027-02-30", vencimiento: "2050-01-01" }, T).policy;
   assert.deepEqual(p, { policy_type: "vida", insured_amount: 2e6, surrender_value: null, premium: 1500, premium_frequency: null, renews_on: null, matures_on: "2050-01-01" });
