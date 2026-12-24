@@ -83,10 +83,12 @@ export async function POST(req) {
       } catch (e) { failed = e.message; }
     }
     if (!best) { console.error("documentos:", failed); return send({ error: SAY.busy }, 502); }
+    if (best.error) console.warn("documentos: sin leer,", kind, best.error);
     if (best.error) return send({ error: SAY[best.error] }, 422);
     if (parts.some((p) => p.cut)) best.warnings.push(`Leímos solo las primeras ${MAX_PAGES} páginas.`);
     return send(best);
   } catch (e) {
+    if (e.say) console.warn("documentos: archivo rechazado,", Object.keys(SAY).find((k) => SAY[k] === e.say) || "tipo"); // sin contenido
     if (e.say) return send({ error: e.say }, 422);
     console.error("documentos:", e.name, e.message?.slice(0, 80));
     return send({ error: SAY.busy }, 502);

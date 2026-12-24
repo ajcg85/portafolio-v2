@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node scripts/pdf.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/pdf.mjs",
     "build": "next build",
     "start": "next start",
     "test": "node --test test/*.test.js"
@@ -13,6 +15,7 @@
     "@supabase/supabase-js": "2.121.0",
     "next": "16.5.3",
     "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   }
