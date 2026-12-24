@@ -25,8 +25,8 @@ export default function AddAccount({ onClose }) {
   const [doc, setDoc] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const options = kind ? data.institutions.filter((i) => KINDS[kind].cat.includes(i.category)) : [];
-  const choose = (k) => { setKind(k); setDoc(!!docs && DOC_FIRST.includes(k)); setError(""); setMode(k === "afore" ? "total" : "assets"); if (k !== "seguro") setAssets({ items: [], draft: blank(k) }); setInst(k === "otro" ? { id: null } : null); setF({ ...f, name: "" }); };
-  const pick = (i) => { setInst(i || { id: null }); setF({ ...f, name: i ? i.name : "", currency: i?.country === "US" ? "USD" : "MXN" }); };
+  const choose = (k) => { setKind(k); setDoc(false); setError(""); setMode(k === "afore" ? "total" : "assets"); if (k !== "seguro") setAssets({ items: [], draft: blank(k) }); setInst(k === "otro" ? { id: null } : null); setF({ ...f, name: "" }); };
+  const pick = (i) => { setDoc(!!docs && DOC_FIRST.includes(kind)); setInst(i || { id: null }); setF({ ...f, name: i ? i.name : "", currency: i?.country === "US" ? "USD" : "MXN" }); };
 
   const save = async (e) => {
     e.preventDefault();
@@ -51,14 +51,15 @@ export default function AddAccount({ onClose }) {
       <li key={k}><button className="row pick" onClick={() => choose(k)}><span className="ava sm" style={{ "--k": "var(--accent)" }}><Icon n={v.icon} /></span><span className="grow"><b>{v.label}</b><small>{v.text}</small></span><Icon n="next" className="chev" /></button></li>
     ))}</ul></Sheet>
   );
-  if (doc) return <DocFlow kind={kind} onClose={onClose} onBack={() => { setDoc(false); if (DOC_FIRST.includes(kind)) setKind(null); }} onManual={MANUAL && DOC_FIRST.includes(kind) ? () => setDoc(false) : undefined} />;
+  if (doc) return <DocFlow kind={kind} inst={inst} onClose={onClose} onBack={() => { setDoc(false); if (DOC_FIRST.includes(kind)) setInst(null); }} onManual={MANUAL && DOC_FIRST.includes(kind) ? () => setDoc(false) : undefined} />;
   if (!inst) return (
-    <Sheet title="¿En dónde está?" onClose={onClose} onBack={() => setKind(null)}>{docs && kind !== "otro" && <button className="card row docbtn" onClick={() => setDoc(true)}><span className="ava sm" style={{ "--k": "var(--accent)" }}><Icon n="layers" /></span><span className="grow"><b>Subir estado de cuenta</b><small>Lo leemos y llenamos tus datos</small></span><Icon n="next" className="chev" /></button>}<ul className="card picks">
+    <Sheet title="¿En dónde está?" onClose={onClose} onBack={() => setKind(null)}><ul className="card picks">
       {options.map((i) => <li key={i.id}><button className="row pick" onClick={() => pick(i)}><span className="ava sm">{initials(i.name.replace(/^(Afore|Seguros) /, ""))}</span><span className="grow">{i.name}</span><Icon n="next" className="chev" /></button></li>)}
       <li><button className="row pick" onClick={() => pick(null)}><span className="ava sm"><Icon n="plus" /></span><span className="grow">Otra institución</span><Icon n="next" className="chev" /></button></li></ul></Sheet>
   );
   return (
     <Sheet title={inst.id ? data.institutions.find((i) => i.id === inst.id).name : KINDS[kind].label} onClose={onClose} onBack={() => (kind === "otro" ? setKind(null) : setInst(null))}>
+      {docs && kind !== "otro" && <button type="button" className="card row docbtn" onClick={() => setDoc(true)}><span className="ava sm" style={{ "--k": "var(--accent)" }}><Icon n="layers" /></span><span className="grow"><b>{kind === "seguro" ? "Subir póliza" : "Subir estado de cuenta"}</b><small>Lo leemos y llenamos tus datos</small></span><Icon n="next" className="chev" /></button>}
       <form onSubmit={save}>
         {(!inst.id || kind === "seguro" || mode === "total") && <div className="card two">
           {!inst.id && <label>Nombre<input required maxLength={80} pattern=".*\S.*" value={f.name} onChange={set("name")} placeholder="Ej. Mis acciones" /></label>}

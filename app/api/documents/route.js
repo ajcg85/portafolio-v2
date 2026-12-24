@@ -3,7 +3,7 @@
 import { PDFDocument } from "pdf-lib";
 import { KINDS } from "../../../lib/ui";
 import { MAX_BYTES, MAX_FILES, MAX_PAGES, clean, promptFor, schemaFor } from "../../../lib/documents";
-import { docsAllowed } from "../../../lib/plan";
+import { BETA, DOC_TRIES, blockedText, docsAllowed } from "../../../lib/plan";
 
 export const maxDuration = 120;
 const KEY = process.env.ANTHROPIC_API_KEY;
@@ -62,15 +62,17 @@ export async function POST(req) {
     const form = await req.formData();
     const kind = form.get("kind"), files = form.getAll("files").filter((f) => typeof f !== "string");
     const today = /^\d{4}-\d{2}-\d{2}$/.test(form.get("today")) ? form.get("today") : new Date().toISOString().slice(0, 10);
+    const institution = /^[a-z0-9_-]{1,60}$/i.test(form.get("institution") || "") ? form.get("institution") : null;
     if (!Object.hasOwn(KINDS, kind) || !files.length || files.length > MAX_FILES) return send({ error: `Sube de 1 a ${MAX_FILES} archivos.` }, 400);
     if (files.reduce((s, f) => s + f.size, 0) > MAX_BYTES) return send({ error: "Los archivos son muy pesados. Sube menos páginas o fotos." }, 413);
     const parts = [];
     for (const f of files) parts.push(await toBlock(f));
 
-    const use = await fetch(`${DB}/rest/v1/rpc/start_document_read`, { method: "POST", headers, body: JSON.stringify({ p_kind: kind }), cache: "no-store" });
+    const use = await fetch(`${DB}/rest/v1/rpc/begin_document_read`, { method: "POST", headers, body: JSON.stringify({ p_kind: kind, p_institution_id: institution, p_enforce: !BETA, p_tries: DOC_TRIES }), cache: "no-store" });
     if (!use.ok) throw new Error(`conteo ${use.status}`);
     const count = await use.json();
     if (!count.consent) return send({ error: "Falta tu permiso para leer el documento." }, 403);
+    if (count.blocked) return send({ error: blockedText(count.blocked) }, 429);
     const full = docsAllowed(count);
     if (full) return send({ error: full }, 429);
 
@@ -86,6 +88,7 @@ export async function POST(req) {
     if (best.error) console.warn("documentos: sin leer,", kind, best.error);
     if (best.error) return send({ error: SAY[best.error] }, 422);
     if (parts.some((p) => p.cut)) best.warnings.push(`Leímos solo las primeras ${MAX_PAGES} páginas.`);
+    await fetch(`${DB}/rest/v1/rpc/finish_document_read`, { method: "POST", headers, body: JSON.stringify({ p_id: count.id }), cache: "no-store" }).catch(() => null);
     return send(best);
   } catch (e) {
     if (e.say) console.warn("documentos: archivo rechazado,", Object.keys(SAY).find((k) => SAY[k] === e.say) || "tipo"); // sin contenido

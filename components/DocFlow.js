@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { breakdown, rate } from "../lib/calc";
-import { MAX_BYTES, MAX_FILES, RETIREMENT, matchInstitution, plan } from "../lib/documents";
+import { MAX_BYTES, RETIREMENT, matchInstitution, plan } from "../lib/documents";
 import { openPdf } from "../lib/pdf";
-import { supabase, errorText } from "../lib/supabase";
+import { BETA, blockedText } from "../lib/plan";
+import { fetchAll, supabase, errorText } from "../lib/supabase";
 import { ASSETS, KINDS, money, qty, today } from "../lib/ui";
 import { useApp } from "./Provider";
 import Icon from "./Icon";
@@ -33,56 +34,57 @@ const isPdf = (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
 const r4 = (n) => Math.round(n * 1e4) / 1e4;
 const n = (v) => (v === "" || v == null ? null : Number(v));
 
-export default function DocFlow({ kind, item, onClose, onBack, onManual }) {
+export default function DocFlow({ kind, inst, item, onClose, onBack, onManual }) {
   const { user, data, items: accounts, reload, setToast, fx } = useApp();
   const router = useRouter();
   const allowed = data.consents.some((c) => c.document === "lectura_ia");
   const [ok, setOk] = useState(allowed);
-  const [files, setFiles] = useState([]);
+  const [file, setFile] = useState(null); // un solo documento: { name, files }
   const [step, setStep] = useState("pick");
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState("");
-  const [locked, setLocked] = useState([]); // PDF que esperan su contrasena
+  const [locked, setLocked] = useState(null); // PDF que espera su contrasena
   const [pass, setPass] = useState("");
   const [wrong, setWrong] = useState(false);
   const [opening, setOpening] = useState(false);
-  const [cut, setCut] = useState("");
+  const [stop, setStop] = useState("");
+  const place = item ? item.account.institution_id : inst?.id || null;
+  // Un documento al mes por producto. El servidor lo vuelve a revisar.
+  useEffect(() => {
+    if (BETA) return;
+    const d = new Date(), from = new Date(d.getFullYear(), d.getMonth(), 1);
+    fetchAll("document_reads", ["created_at", "id"]).then((l) => { if (l.some((x) => x.ok_at && x.kind === kind && (x.institution_id || null) === (place || null) && new Date(x.created_at) >= from)) setStop(blockedText("done")); }).catch(() => {});
+  }, [kind, place]);
   const errRef = useRef(null), passRef = useRef(null);
   // El aviso siempre queda a la vista.
   useEffect(() => { if (error) errRef.current?.scrollIntoView({ block: "center" }); }, [error, step]);
-  useEffect(() => { if (locked.length) { passRef.current?.scrollIntoView({ block: "center" }); passRef.current?.focus({ preventScroll: true }); } }, [locked]);
+  useEffect(() => { if (locked) { passRef.current?.scrollIntoView({ block: "center" }); passRef.current?.focus({ preventScroll: true }); } }, [locked]);
   const fileRef = useRef(null), imgRef = useRef(null), camRef = useRef(null), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const options = data.institutions.filter((i) => KINDS[kind].cat.includes(i.category));
 
+  const take = (name, r) => setFile({ name, files: r.files, cut: r.total > r.files.length ? `Tomamos las primeras ${r.files.length} de ${r.total} páginas. Si tus montos están después, sube mejor una captura de esa página.` : "" });
   const add = async (e) => {
-    const list = [...e.target.files]; e.target.value = "";
-    setError(""); setCut(""); setOpening(true);
-    const more = [], wait = [];
-    for (const f of list) {
-      const room = MAX_FILES - files.length - more.length;
-      if (room < 1) break;
-      try {
-        if (!isPdf(f)) { more.push(await shrink(f)); continue; }
-        const r = await openPdf(f, undefined, room);
-        if (r.locked) wait.push(f); else { more.push(...r.files); trimmed(r); }
-      } catch { setError(isPdf(f) ? "No pudimos abrir ese PDF. Prueba con capturas de pantalla." : "No pudimos abrir esa imagen. Prueba con una captura de pantalla."); }
-    }
-    setFiles((old) => [...old, ...more].slice(0, MAX_FILES)); setLocked((old) => [...old, ...wait]); setOpening(false);
+    const f = e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    setError(""); setFile(null); setLocked(null); setPass(""); setWrong(false); setOpening(true);
+    try {
+      if (!isPdf(f)) take("Tu foto", { files: [await shrink(f)] });
+      else { const r = await openPdf(f); if (r.locked) setLocked(f); else take(f.name, r); }
+    } catch { setError(isPdf(f) ? "No pudimos abrir ese PDF. Prueba con una captura de pantalla." : "No pudimos abrir esa imagen. Prueba con una captura de pantalla."); }
+    setOpening(false);
   };
-  const trimmed = (r) => { if (r.total > r.files.length) setCut(`Tomamos las primeras ${r.files.length} de ${r.total} páginas. Si tus montos están después, sube capturas de esas páginas.`); };
   const unlock = async (e) => {
     e.preventDefault(); setError(""); setWrong(false); setOpening(true);
     try {
-      const r = await openPdf(locked[0], pass, Math.max(1, MAX_FILES - files.length));
-      if (r.locked) setWrong(true);
-      else { setFiles((old) => [...old, ...r.files].slice(0, MAX_FILES)); trimmed(r); setLocked(locked.slice(1)); setPass(""); }
-    } catch { setError("No pudimos abrir ese PDF. Prueba con capturas de pantalla."); }
+      const r = await openPdf(locked, pass);
+      if (r.locked) setWrong(true); else { take(locked.name, r); setLocked(null); setPass(""); }
+    } catch { setError("No pudimos abrir ese PDF. Prueba con una captura de pantalla."); }
     setOpening(false);
   };
   const read = async () => {
     setError("");
-    if (files.reduce((s, f) => s + f.size, 0) > MAX_BYTES) return setError("Los archivos pesan demasiado. Sube fotos de las páginas con los montos.");
+    if (file.files.reduce((s, f) => s + f.size, 0) > MAX_BYTES) return setError("El archivo pesa demasiado. Sube una captura de la página con los montos.");
     setStep("reading");
     try {
       if (!allowed) {
@@ -91,15 +93,16 @@ export default function DocFlow({ kind, item, onClose, onBack, onManual }) {
       }
       const { data: s } = await supabase.auth.getSession();
       const body = new FormData();
-      body.set("kind", kind); body.set("today", today());
-      for (const f of files) body.append("files", f);
+      body.set("kind", kind); body.set("today", today()); if (place) body.set("institution", place);
+      for (const f of file.files) body.append("files", f);
       const r = await fetch("/api/documents", { method: "POST", body, headers: { authorization: `Bearer ${s.session?.access_token}` } });
       const d = await r.json().catch(() => ({}));
       if (!alive.current) return;
       if (!r.ok) { setError(d.error || "No se pudo leer. Intenta de nuevo."); setStep("pick"); return; }
-      setFiles([]);
-      const inst = item ? null : matchInstitution(d.institution, options);
-      setDoc({ ...d, inst: inst?.id || "", name: inst?.name || d.institution || KINDS[kind].label, items: d.items.map((i, k) => ({ ...i, key: k, value: i.value ?? "", quantity: i.quantity ?? "", price: i.cost !== null && i.quantity ? Math.round((i.cost / i.quantity) * 1e6) / 1e6 : "", cost: i.cost ?? "" })) });
+      setFile(null);
+      const seen = item ? null : matchInstitution(d.institution, options), chosen = options.find((o) => o.id === place), known = chosen || seen;
+      if (chosen && seen && seen.id !== chosen.id) d.warnings.push(`Elegiste ${chosen.name}, pero el documento parece ser de ${seen.name}. Revisa la institución.`);
+      setDoc({ ...d, inst: known?.id || "", name: known?.name || d.institution || KINDS[kind].label, items: d.items.map((i, k) => ({ ...i, key: k, value: i.value ?? "", quantity: i.quantity ?? "", price: i.cost !== null && i.quantity ? Math.round((i.cost / i.quantity) * 1e6) / 1e6 : "", cost: i.cost ?? "" })) });
       setStep("review");
     } catch (e) { if (alive.current) { setError(errorText(e)); setStep("pick"); } }
   };
@@ -113,7 +116,7 @@ export default function DocFlow({ kind, item, onClose, onBack, onManual }) {
       <section className="card stack">
         <h3>Antes de subirlo</h3>
         <ul className="tips">
-          <li><Icon n="layers" /><span><b>Lo más fácil: una foto o captura</b> de la página donde vienen {kind === "seguro" ? "la suma asegurada y el costo" : "tus saldos"}.</span></li>
+          <li><Icon n="layers" /><span><b>Lo más fácil: una foto o captura</b> de la página donde vienen {kind === "seguro" ? "la suma asegurada y el costo" : "tus saldos"}. Con un documento al mes estás al día.</span></li>
           <li><Icon n="shield" /><span>Una IA lo lee y llena tus datos. <b>No guardamos el archivo</b> ni tu CURP, RFC, NSS o domicilio.</span></li>
           <li><Icon n="check" /><span>Tú revisas y corriges todo antes de guardar.</span></li>
           <li><Icon n="edit" /><span>Puedes tapar tus datos personales. Solo necesitamos los montos.</span></li>
@@ -121,24 +124,25 @@ export default function DocFlow({ kind, item, onClose, onBack, onManual }) {
         </ul>
         {!allowed && <label className="choice"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} /><span>Acepto que se procese mi documento como dice el <Link href="/privacidad" target="_blank">aviso de privacidad</Link>.</span></label>}
       </section>
-      {files.length > 0 && <ul className="card rows">{files.map((f, i) => <li key={i} className="row" style={{ minHeight: 54 }}><Icon n="layers" /><span className="grow">{isPdf(f) || f.name !== "foto.jpg" ? f.name : `Foto ${files.slice(0, i + 1).filter((x) => x.name === "foto.jpg").length}`}</span><button type="button" className="link down" onClick={() => setFiles(files.filter((_, j) => j !== i))}>Quitar</button></li>)}</ul>}
-      {cut && files.length > 0 && <p className="note">{cut}</p>}
-      {opening && !locked.length && <p className="hint" role="status">Abriendo tu archivo…</p>}
-      {locked.length > 0 && <form className="card" onSubmit={unlock}>
+      {stop && <p className="note">{stop}</p>}
+      {file && <div className="card rows"><div className="row" style={{ minHeight: 54 }}><Icon n="layers" /><span className="grow">{file.name}{file.files.length > 1 && <small>{file.files.length} páginas</small>}</span><button type="button" className="link down" onClick={() => setFile(null)}>Quitar</button></div></div>}
+      {file?.cut && <p className="note">{file.cut}</p>}
+      {opening && !locked && <p className="hint" role="status">Abriendo tu archivo…</p>}
+      {locked && <form className="card" onSubmit={unlock}>
         <h3>Este PDF tiene contraseña</h3>
-        <label>Contraseña de {locked[0].name}<input ref={passRef} type="password" required autoComplete="off" data-1p-ignore="" value={pass} onChange={(e) => { setPass(e.target.value); setWrong(false); }} />
+        <label>Contraseña de {locked.name}<input ref={passRef} type="password" required autoComplete="off" data-1p-ignore="" value={pass} onChange={(e) => { setPass(e.target.value); setWrong(false); }} />
           {wrong ? <small className="down" role="alert">Esa contraseña no abre el PDF. Revisa mayúsculas y números.</small> : <small>Se abre aquí, en tu dispositivo. No guardamos ni enviamos tu contraseña. Suele venir explicada en el correo o la app donde bajaste el archivo.</small>}</label>
         <button className="btn primary" disabled={opening}>{opening ? "Abriendo…" : "Abrir PDF"}</button>
-        <button type="button" className="link" style={{ justifySelf: "center" }} onClick={() => { setLocked(locked.slice(1)); setPass(""); setWrong(false); }}>Quitar este archivo</button>
+        <button type="button" className="link" style={{ justifySelf: "center" }} onClick={() => { setLocked(null); setPass(""); setWrong(false); }}>Quitar este archivo</button>
       </form>}
-      <input ref={fileRef} type="file" hidden multiple accept="application/pdf" onChange={add} data-doc="file" />
-      <input ref={imgRef} type="file" hidden multiple accept="image/*" onChange={add} />
+      <input ref={fileRef} type="file" hidden accept="application/pdf" onChange={add} data-doc="file" />
+      <input ref={imgRef} type="file" hidden accept="image/*" onChange={add} />
       <input ref={camRef} type="file" hidden accept="image/*" capture="environment" onChange={add} />
-      {files.length > 0 && !locked.length && <button type="button" className="btn primary" disabled={!ok || opening} onClick={read}>Leer documento</button>}
-      <div className="two" style={{ gridTemplateColumns: "1fr 1fr" }}>
-        <button type="button" className={files.length || locked.length ? "btn" : "btn primary"} disabled={!ok || opening || files.length >= MAX_FILES} onClick={() => imgRef.current.click()}>{files.length ? "Agregar otra" : "Elegir fotos"}</button>
-        <button type="button" className="btn" disabled={!ok || files.length >= MAX_FILES} onClick={() => camRef.current.click()}>Tomar foto</button></div>
-      <button type="button" className="link" style={{ justifySelf: "center" }} disabled={!ok || opening || files.length >= MAX_FILES} onClick={() => fileRef.current.click()}>Prefiero subir un PDF</button>
+      {file ? <button type="button" className="btn primary" disabled={!ok || opening} onClick={read}>Leer documento</button> : !locked && !stop && <>
+        <div className="two" style={{ gridTemplateColumns: "1fr 1fr" }}>
+          <button type="button" className="btn primary" disabled={!ok || opening} onClick={() => imgRef.current.click()}>Elegir foto</button>
+          <button type="button" className="btn" disabled={!ok || opening} onClick={() => camRef.current.click()}>Tomar foto</button></div>
+        <button type="button" className="link" style={{ justifySelf: "center" }} disabled={!ok || opening} onClick={() => fileRef.current.click()}>Prefiero subir un PDF</button></>}
       {onManual && <button type="button" className="link" style={{ justifySelf: "center" }} onClick={onManual}>Escribirlo a mano</button>}
     </div></Sheet>
   );
