@@ -39,11 +39,8 @@ export default function Home() {
         {Profile()}
       </main> : <main className="home">
         <section className="hero stick">
-          <div className="top3 worth"><span className="hint">Tu patrimonio</span>
-            <p className="big" style={{ "--n": Math.max(11, money(mxn).length) }}>{money(mxn)}</p>
-            {fx > 0 && <p className="usd">{money(mxn / fx, "USD")}</p>}
-            {g && <p className={g.gain < 0 ? "pill down" : "pill up"}>{signed(g.gain)}{g.invested > 0 && ` (${pct(g.gain / g.invested)})`}</p>}</div>
-          <Donut slices={slices} label={view === "place" ? (slices.length === 1 ? "Plataforma" : "Plataformas") : slices.length === 1 ? "Tipo de activo" : "Tipos de activo"} value={String(slices.length)} onPick={(x) => view === "place" && router.push(`/cuenta/${x.id}`)} />
+          <Donut slices={slices} label="Tu patrimonio" value={money(mxn, "MXN", 0)} onPick={(x) => view === "place" && router.push(`/cuenta/${x.id}`)}
+            sub={<>{fx > 0 && <span className="usd">{money(mxn / fx, "USD", 0)}</span>}{g && <em className={g.gain < 0 ? "down" : "up"}>{signed(g.gain, "MXN", 0)}{g.invested > 0 && ` (${pct(g.gain / g.invested)})`}</em>}</>} />
           <div className="seg" role="radiogroup" aria-label="Cómo dividir tu patrimonio">
             <label><input type="radio" name="view" checked={view === "place"} onChange={() => setView("place")} /><span>Dónde está</span></label>
             <label><input type="radio" name="view" checked={view === "type"} onChange={() => setView("type")} /><span>En qué está</span></label>
