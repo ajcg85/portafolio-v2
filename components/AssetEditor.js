@@ -97,7 +97,7 @@ export default function AssetEditor({ kind, currency, state, onChange, taken = [
           <span className="end"><b>{money(worthOf(a), a.currency || currency)}</b></span><button type="button" className="link down" aria-label={`Quitar ${a.name}`} onClick={() => onChange({ items: items.filter((_, j) => j !== i), draft })}>Quitar</button></li>
       ))}<li className="row" style={{ minHeight: 50 }}><span className="grow">Suma</span><b>{money(items.reduce((s, a) => s + worthOf(a) * (rate(a.currency || currency, currency, fx) || 0), 0), currency)}</b></li></ul>}
       <fieldset className="card asset">
-        <label>¿Qué es?<select value={draft.asset_type} onChange={(e) => onChange({ items, draft: { ...base(e.target.value), currency: draft.currency } })}>{KIND_ASSETS[kind].map((k) => <option key={k} value={k}>{ASSETS[k].one}</option>)}</select></label>
+        <label>¿Qué es?<select value={draft.asset_type} onChange={(e) => onChange({ items, draft: { ...base(e.target.value), currency: t.market && ASSETS[e.target.value].market ? draft.currency : null } })}>{KIND_ASSETS[kind].map((k) => <option key={k} value={k}>{ASSETS[k].one}</option>)}</select></label>
         <label>{t.code ? "Clave" : "Nombre"}<input name="name" maxLength={80} placeholder={t.ph} autoCapitalize={t.code ? "characters" : "sentences"} autoCorrect="off" autoComplete="off" value={draft.name} onChange={set("name")} />
           {draft.pending ? <small role="status">Buscando {symbol}…</small>
             : quote?.price > 0 ? <small role="status">{quote.name || symbol}, hoy a {money(quote.price, "USD")}. {t.market && <button type="button" className="inline" onClick={() => patch({ market: "mx" })}>Es una empresa mexicana</button>}</small>

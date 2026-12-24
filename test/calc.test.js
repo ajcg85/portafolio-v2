@@ -15,14 +15,15 @@ const a = { asset_id: "A" }, b = { asset_id: "B" };
 
 test("costo promedio y venta parcial", () => {
   const h = holding([tx("saldo_inicial", 1000, "2026-01-01", { quantity: "10" }), tx("compra", 2000, "2026-02-01", { quantity: "10" }), tx("venta", 900, "2026-03-01", { quantity: "5" })]);
-  assert.deepEqual(h, { tracked: true, quantity: 15, cost: 2250 });
+  assert.deepEqual(h, { tracked: true, quantity: 15, cost: 2250, short: false });
 });
 test("solo total: ultimo valor mas movimientos posteriores", () => {
   const r = summarize(acc("fondo"), [tx("saldo_inicial", 1000, "2026-01-01"), tx("deposito", 500, "2026-03-01"), tx("retiro", 200, "2026-03-02")], [snap(1100, "2026-02-01")]);
   assert.equal(r.value, 1400); assert.equal(r.gain, 100);
 });
-test("movimiento atrasado no cambia el valor registrado", () => {
-  assert.equal(summarize(acc("fondo"), [tx("deposito", 500, "2026-01-15", { created_at: at("2026-05-01") })], [snap(1100, "2026-02-01")]).value, 1100);
+test("movimiento atrasado: suma, salvo que el valor escrito ya lo incluya", () => {
+  const late = (x) => summarize(acc("fondo"), [tx("deposito", 500, "2026-01-15", { created_at: at("2026-05-01"), ...x })], [snap(1100, "2026-02-01")]).value;
+  assert.equal(late(), 1600); assert.equal(late({ included: true }), 1100);
 });
 test("mismo dia: cuenta solo lo registrado despues", () => {
   assert.equal(summarize(acc("ahorro"), [tx("deposito", 10, "2026-02-01", { created_at: at("2026-02-01", 11) }), tx("deposito", 5, "2026-02-01", { created_at: at("2026-02-01", 13) })], [snap(100, "2026-02-01")]).value, 105);

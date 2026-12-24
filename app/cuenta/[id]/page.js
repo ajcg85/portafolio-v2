@@ -9,7 +9,7 @@ import AssetEditor, { blank, collect, draftValue, worthOf } from "../../../compo
 import DocFlow, { useDocs } from "../../../components/DocFlow";
 import { RETIREMENT } from "../../../lib/documents";
 import PolicyFields, { cleanPolicy, emptyPolicy } from "../../../components/PolicyFields";
-import { breakdown, rate } from "../../../lib/calc";
+import { breakdown, quantityAt, rate, summarize, wouldBreak } from "../../../lib/calc";
 import { LONG, TERM, isFar } from "../../../lib/horizon";
 import { suggest } from "../../../lib/tickers";
 import { supabase, errorText } from "../../../lib/supabase";
@@ -21,7 +21,7 @@ const round = (n) => String(Math.round(n * 100) / 100);
 export default function Account() {
   const { id } = useParams();
   const router = useRouter();
-  const { items, reload, pricesAt } = useApp();
+  const { items, reload, pricesAt, fx } = useApp();
   const [sheet, setSheet] = useState(null);
   const [picked, setPicked] = useState(null); // null: sin seleccionar
   const docs = useDocs();
@@ -39,6 +39,13 @@ export default function Account() {
   // Pide confirmacion dentro de la app: iOS puede bloquear la del navegador.
   const ask = (title, text, jobs, after) => setSheet({ is: "confirm", title, text, jobs, after });
   const remove = (table, rowId, title, text) => ask(title, text, () => [supabase.from(table).delete().eq("id", rowId)], () => { if (table === "accounts") router.push("/"); });
+  // Un movimiento y su efecto en el efectivo se borran juntos.
+  const mates = (h) => txs.filter((t) => t.id === h.id || t.linked_id === h.id || (h.linked_id && t.id === h.linked_id)).map((t) => t.id);
+  const removeRow = (h) => {
+    const snap = h.table === "balance_snapshots", ids = snap ? [h.id] : mates(h), bad = wouldBreak({ ...item, assets }, ids, fx);
+    if (bad) return setSheet({ is: "stop", title: "No se puede borrar todavía", text: `Después ya vendiste o usaste ese dinero en ${bad}. Borra primero ese movimiento.` });
+    ask("¿Borrar este registro?", ids.length > 1 ? "También se deshace su efecto en tu efectivo. Los totales se vuelven a calcular." : "Los totales se vuelven a calcular.", () => [supabase.from(h.table).delete().in("id", ids)]);
+  };
   const curOf = (assetId) => assets.find((x) => x.id === assetId)?.currency || a.currency;
   const keys = [...live.map((x) => x.id), ...(loose ? [REST] : [])];
   const toggle = (k) => setPicked(picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k]);
@@ -49,6 +56,7 @@ export default function Account() {
       ...(picked.includes(REST) ? ["transactions", "balance_snapshots"].map((t) => supabase.from(t).delete().eq("account_id", a.id).is("asset_id", null)) : []),
     ], () => setPicked(null));
   };
+  const from = (h) => { const t = txs.find((x) => x.id === h.linked_id); return t ? `Por ${{ compra: "la compra", venta: "la venta", dividendo: "el dividendo" }[t.kind]} de ${nameOf(t.asset_id)}` : ""; };
   const open = assets.find((x) => x.id === sheet?.asset);
   const c = a.currency;
   const auto = live.some((x) => x.live);
@@ -91,17 +99,20 @@ export default function Account() {
           </ul></section>}
           {history.length > 0 && <details><summary>Historial<Icon n="next" /></summary><ul className="card rows">{history.map((h) => {
             const snap = h.table === "balance_snapshots", amount = snap ? h.value : h.amount;
-            return <li key={h.id} className="row"><span className="grow"><b>{snap ? "Valor" : TX[h.kind]}{h.asset_id ? `: ${nameOf(h.asset_id)}` : ""}</b><small>{day(h.date)}{h.quantity ? `, ${qty(Number(h.quantity))}` : ""}</small>{h.note && <small>{h.note}</small>}</span>
-              <span className="end"><b>{amount === null ? "Sin costo" : money(Number(amount), curOf(h.asset_id))}</b><button className="link down" style={{ fontSize: 15 }} onClick={() => remove(h.table, h.id, "¿Borrar este registro?", "Los totales se vuelven a calcular.")}>Borrar</button></span></li>;
+            return <li key={h.id} className="row"><span className="grow"><b>{snap ? "Valor" : TX[h.kind]}{h.asset_id ? `: ${nameOf(h.asset_id)}` : ""}</b><small>{day(h.date)}{h.quantity ? `, ${qty(Number(h.quantity))}` : ""}</small>{h.linked_id && <small>{from(h)}</small>}{h.note && <small>{h.note}</small>}</span>
+              <span className="end"><b>{amount === null ? "Sin costo" : money(Number(amount), curOf(h.asset_id))}</b>{h.kind === "saldo_inicial" && h.asset_id ? <button className="link" style={{ fontSize: 15 }} onClick={() => setSheet({ is: "fix", asset: h.asset_id })}>Corregir</button>
+                : snap && !(h.asset_id ? assets.find((x) => x.id === h.asset_id) : rest)?.known && snaps.filter((x) => (x.asset_id || null) === (h.asset_id || null)).length === 1 ? <button className="link" style={{ fontSize: 15 }} onClick={() => setSheet({ is: "values" })}>Cambiar</button>
+                : <button className="link down" style={{ fontSize: 15 }} onClick={() => removeRow(h)}>Borrar</button>}</span></li>;
           })}</ul></details>}
           <div className="links" style={{ padding: "0 4px" }}><button className="link" onClick={() => setSheet({ is: "name" })}>Cambiar nombre</button><button className="link down" onClick={() => remove("accounts", a.id, `¿Borrar ${a.name}?`, "Se borran todos sus activos y su historial.")}>Borrar toda la cuenta</button></div>
         </div>
       </main>
       {sheet?.is === "assets" && <AssetsSheet a={a} rest={rest} taken={assets} onClose={close} />}
-      {sheet?.is === "values" && <ValuesSheet a={a} live={live} rest={rest} onClose={close} />}
-      {sheet?.is === "tx" && <TxSheet key={sheet.asset + sheet.kind} a={a} live={live} rest={rest} loose={loose} start={sheet} onClose={close} onNew={() => setSheet({ is: "assets" })} />}
+      {sheet?.is === "values" && <ValuesSheet a={a} txs={txs} live={live} rest={rest} onClose={close} />}
+      {sheet?.is === "tx" && <TxSheet key={sheet.asset + sheet.kind} a={a} item={item} live={live} rest={rest} loose={loose} start={sheet} onClose={close} onNew={() => setSheet({ is: "assets" })} />}
       {sheet?.is === "doc" && <DocFlow kind={a.kind} item={item} onClose={close} />}
       {sheet?.is === "confirm" && <ConfirmSheet {...sheet} onClose={close} />}
+      {sheet?.is === "stop" && <Sheet title={sheet.title} onClose={close}><div className="stack"><p style={{ textAlign: "center" }}>{sheet.text}</p><button className="btn primary" onClick={close}>Entendido</button></div></Sheet>}
       {sheet?.is === "move" && <MoveSheet a={a} assets={assets.filter((x) => sheet.ids.includes(x.id))} onClose={close} />}
       {sheet?.is === "policy" && <PolicySheet a={a} policy={policy} onClose={close} />}
       {sheet?.is === "name" && <NameSheet row={a} onClose={close} />}
@@ -109,10 +120,10 @@ export default function Account() {
       {sheet?.is === "asset" && open && <Sheet title={open.name} onClose={() => setSheet((s) => (s?.is === "asset" ? null : s))}><div className="stack">
         <div className="top3"><p className="big" style={{ marginTop: 0 }}>{money(open.value, open.currency)}</p><small>{open.quantity !== null ? count(open) : ASSETS[open.asset_type].one}</small></div>
         {!(RETIREMENT.includes(open.asset_type) && !open.known) && <div className="card"><Trio x={open} /></div>}
-        <dl className="card facts" style={{ padding: "4px 20px" }}>{[["Has puesto", open.known && money(open.invested, open.currency)], ["Costo promedio", open.average && money(open.average, open.currency)], ["Dividendos e intereses", open.income > 0 && money(open.income, open.currency)], ["Vence", open.matures_on && day(open.matures_on)], ["Precio", open.live ? "Automático" : open.asOf && `Lo escribiste el ${day(open.asOf)}`]].filter((r) => r[1]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        <dl className="card facts" style={{ padding: "4px 20px" }}>{[["Has puesto", open.known && money(open.invested, open.currency)], ["Costo promedio", open.average && money(open.average, open.currency)], ["Dividendos e intereses", open.income > 0 && money(open.income, open.currency)], ["Vence", open.matures_on && day(open.matures_on)], [open.quantity !== null ? "Precio" : "Último valor", open.live ? "Automático" : open.asOf && `Lo escribiste el ${day(open.asOf)}`]].filter((r) => r[1]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         {!open.known && !RETIREMENT.includes(open.asset_type) && <p className="note">Dinos cuánto pusiste para calcular tu ganancia.</p>}
         <div className="two" style={{ gridTemplateColumns: `repeat(${movesFor(open).length},1fr)`, gap: 10 }}>{movesFor(open).map((k) => <button key={k} className="btn small" style={{ padding: "0 8px" }} onClick={() => setSheet({ is: "tx", asset: open.id, kind: k })}>{TX[k]}</button>)}</div>
-        <div className="links"><button className="link" onClick={() => setSheet({ is: "fix", asset: open.id })}>Corregir datos, moneda o costo</button><button className="link" onClick={() => setSheet({ is: "move", ids: [open.id] })}>Mover a otra plataforma</button><button className="link down" onClick={() => remove("assets", open.id, `¿Borrar ${open.name}?`, "Se borra con su historial. Si lo vendiste, mejor registra la venta para conservar tu ganancia.")}>Borrar activo</button></div>
+        <div className="links"><button className="link" onClick={() => setSheet({ is: "fix", asset: open.id })}>Corregir datos, moneda o costo</button><button className="link" onClick={() => setSheet({ is: "move", ids: [open.id] })}>Mover a otra plataforma</button><button className="link down" onClick={() => remove("assets", open.id, `¿Borrar ${open.name}?`, "Se borra con su historial y se resta de tu total. Si lo vendiste, mejor registra la venta para conservar tu ganancia.")}>Borrar activo</button></div>
       </div></Sheet>}
     </div>
   );
@@ -127,7 +138,7 @@ function Trio({ x }) {
   return <span className="trio">
     {x.unit !== null ? <span><small>{x.estimated ? "Pagaste por cada una" : `${one} vale`}</small><b>{money(x.unit, x.currency)}</b>{x.live && x.change != null && <em className={tone(x.change)}>{pct(x.change / 100)} hoy</em>}</span> : <span><small>Has puesto</small>{x.known ? <b>{money(x.invested, "MXN", dec(x.invested))}</b> : dash}</span>}
     <span><small>Ganancia</small>{x.held === null ? dash : <b className={tone(x.held)}>{signed(x.held, "MXN", dec(x.held))}</b>}{x.held !== null && x.cost > 0 && <em className={tone(x.held)}>{pct(x.held / x.cost)}</em>}</span>
-    <span><small>Total ganado</small>{x.gain === null ? dash : <b className={tone(x.gain)}>{signed(x.gain, "MXN", dec(x.gain))}</b>}{x.gain !== null && <em>{x.gain - (x.held || 0) !== 0 && Math.abs(x.gain - (x.held || 0)) > 0.005 ? "con ventas y dividendos" : ""}</em>}</span>
+    <span><small>Total ganado</small>{x.gain === null ? dash : <b className={tone(x.gain)}>{signed(x.gain, "MXN", dec(x.gain))}</b>}{x.gain !== null && <em>{x.gain - (x.held || 0) !== 0 && Math.abs(x.gain - (x.held || 0)) > 0.005 ? `${x.invested > 0 ? `${pct(x.gain / x.invested)} ` : ""}con ventas y dividendos` : x.invested > 0 ? pct(x.gain / x.invested) : ""}</em>}</span>
   </span>;
 }
 
@@ -184,14 +195,16 @@ function AssetsSheet({ a, rest, taken, onClose }) {
   </form></Sheet>;
 }
 
-function ValuesSheet({ a, live, rest, onClose }) {
+function ValuesSheet({ a, txs, live, rest, onClose }) {
   const { run, foot } = useSave(onClose, `Valores actualizados en ${a.name}`);
-  const rows = [...live.filter((x) => !x.live).map((x) => ({ id: x.id, name: x.name, value: x.quantity ? x.unit : x.value, q: x.quantity || 1, units: !!x.quantity, cur: x.currency })), ...(rest.value > 0 || !live.length ? [{ id: REST, name: live.length ? "Sin desglosar" : "¿Cuánto vale la cuenta?", value: rest.value }] : [])];
+  const rows = [...live.filter((x) => !x.live).map((x) => ({ id: x.id, name: x.name, value: x.quantity ? x.unit : x.value, units: !!x.quantity, cur: x.currency })), ...(rest.value > 0 || !live.length ? [{ id: REST, name: live.length ? "Sin desglosar" : "¿Cuánto vale la cuenta?", value: rest.value }] : [])];
   const [v, setV] = useState(Object.fromEntries(rows.map((r) => [r.id, r.units ? String(Math.round(r.value * 1e6) / 1e6) : round(r.value)])));
   const [d, setD] = useState(today());
   const save = (e) => {
     e.preventDefault();
-    run(supabase.from("balance_snapshots").upsert(rows.map((r) => ({ account_id: a.id, asset_id: r.id === REST ? null : r.id, as_of: d, value: Math.round(Number(v[r.id]) * (r.q || 1) * 1e4) / 1e4 })), { onConflict: "account_id,asset_id,as_of" }));
+    // Unidades que habia en esa fecha: lo comprado o vendido despues se suma aparte.
+    const at = (r) => (r.units ? quantityAt(txs.filter((t) => t.asset_id === r.id), d) : 1);
+    run(supabase.from("balance_snapshots").upsert(rows.filter((r) => at(r) > 0).map((r) => ({ account_id: a.id, asset_id: r.id === REST ? null : r.id, as_of: d, value: Math.round(Number(v[r.id]) * at(r) * 1e4) / 1e4 })), { onConflict: "account_id,asset_id,as_of" }));
   };
   return <Sheet title="Actualizar valores" onClose={onClose}><form onSubmit={save}>
     <p className="hint">{rows.length ? "Cópialo de tu app o de tu estado de cuenta." : "Todo en esta cuenta se actualiza solo con precios de mercado."}{rows.length > 0 && live.some((x) => x.live) && " Los que tienen precio automático no aparecen aquí."}</p>
@@ -201,25 +214,47 @@ function ValuesSheet({ a, live, rest, onClose }) {
   </form></Sheet>;
 }
 
-function TxSheet({ a, live, rest, loose, start, onClose, onNew }) {
+function TxSheet({ a, item, live, rest, loose, start, onClose, onNew }) {
   const { run, foot, setError } = useSave(onClose, `Movimiento guardado en ${a.name}`);
   const { fx } = useApp();
   const whole = loose || !live.length;
   const [target, setTarget] = useState(start.asset || live[0]?.id || REST);
   const asset = live.find((x) => x.id === target);
   const kinds = movesFor(asset);
-  const [f, setF] = useState({ kind: start.kind || kinds[0], quantity: "", amount: "", date: today(), note: "", cur: null, rate: fx ? String(Math.round(fx * 100) / 100) : "" });
+  const [f, setF] = useState({ kind: start.kind || kinds[0], quantity: "", amount: "", date: today(), note: "", cur: null, cash: "", included: false, rate: fx ? String(Math.round(fx * 100) / 100) : "" });
   const own = asset?.currency || a.currency, cur = f.cur || own, other = cur !== own;
   const kind = kinds.includes(f.kind) ? f.kind : kinds[0];
   const trade = kind === "compra" || kind === "venta";
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const q = trade ? Number(f.quantity) || 0 : 0, typed = Math.round((Number(f.amount) || 0) * (trade ? q : 1) * 1e4) / 1e4, k = other ? rate(cur, own, Number(f.rate)) : 1, amount = Math.round(typed * (k || 0) * 1e4) / 1e4;
+  // A donde va lo que se cobra, o de donde sale lo que se compra
+  const purse = live.find((x) => x.asset_type === "efectivo" && x.currency === cur && x.value > 0), sells = kind === "venta" || kind === "dividendo", buys = kind === "compra" && !!purse;
+  const cash = sells ? f.cash || "si" : buys ? f.cash : "no";
+  const part = asset || rest, old = part.asOf && !part.live && kind !== "dividendo" && f.date < part.asOf;
+  // Asi quedaria: mismo calculo que usa toda la app
+  const preview = (() => {
+    if (!(amount > 0) || (buys && !cash)) return null;
+    const now = new Date().toISOString(), base = { occurred_on: f.date, created_at: now, included: old && f.included };
+    const rows = [{ ...base, id: "p", asset_id: asset?.id || null, kind, quantity: trade ? q : null, amount }];
+    let assets = item.assets;
+    if (cash === "si") {
+      let to = assets.find((x) => x.asset_type === "efectivo" && x.currency === cur);
+      if (!to) { to = { id: "e", name: "Efectivo", asset_type: "efectivo", currency: cur }; assets = [...assets, to]; }
+      if (buys) to = purse;
+      rows.push({ ...base, included: false, id: "p2", linked_id: "p", asset_id: to.id, kind: sells ? "deposito" : "retiro", amount: typed });
+    }
+    return summarize(a, [...item.txs, ...rows], item.snaps, null, assets.map((x) => (x.live ? x : { ...x, unit: undefined })), fx);
+  })();
   const save = (e) => {
     e.preventDefault();
-    const q = Number(f.quantity), typed = Number(f.amount) * (trade ? q : 1), amount = other ? Math.round(typed * rate(cur, own, Number(f.rate)) * 1e4) / 1e4 : typed;
     const note = [f.note.trim(), other && `${money(typed, cur)} con el dólar a ${money(Number(f.rate))}`].filter(Boolean).join(". ");
     if (kind === "venta" && q > asset.quantity + 1e-9) return setError(`Solo tienes ${qty(asset.quantity)} de ${asset.name}.`);
-    if (kind === "retiro" && amount > (asset || rest).value + 0.005) return setError(`Solo hay ${money((asset || rest).value, own)}. Si el valor cambió, actualízalo primero.`);
-    run(supabase.from("transactions").insert({ account_id: a.id, asset_id: asset?.id || null, kind, quantity: trade ? q : null, unit_price: trade ? amount / q : null, amount, occurred_on: f.date, note: note || null }));
+    if (kind === "venta" && preview?.assets.find((x) => x.id === asset.id)?.short) return setError(`El ${day(f.date)} todavía no tenías ${qty(q)} de ${asset.name}. Revisa la fecha.`);
+    if (kind === "retiro" && amount > part.value + 0.005) return setError(`Solo hay ${money(part.value, own)}. Si el valor cambió, actualízalo primero.`);
+    if (buys && !cash) return setError("Dinos de dónde salió el dinero de esta compra.");
+    if (buys && cash === "si" && typed > purse.value + 0.005) return setError(`Solo tienes ${money(purse.value, cur)} en ${purse.name}. Elige “Dinero nuevo” o agrega un depósito primero.`);
+    run(supabase.rpc("add_movement", { p_account_id: a.id, p_asset_id: asset?.id || null, p_kind: kind, p_amount: amount, p_on: f.date, p_quantity: trade ? q : null, p_note: note || null, p_included: !!(old && f.included),
+      p_cash_amount: cash === "si" ? typed : null, p_cash_currency: cash === "si" ? cur : null, p_cash_id: cash === "si" ? (buys ? purse : item.assets.find((x) => x.asset_type === "efectivo" && x.currency === cur))?.id || null : null }));
   };
   return <Sheet title={`Movimiento en ${a.name}`} onClose={onClose}><form onSubmit={save}><div className="card stack">
     {live.length > 0 && <label>¿De qué activo?<select value={target} onChange={(e) => (e.target.value === "new" ? onNew() : setTarget(e.target.value))}>
@@ -229,9 +264,13 @@ function TxSheet({ a, live, rest, loose, start, onClose, onNew }) {
     <Currency value={cur} onChange={(cur) => setF({ ...f, cur })} />
     {other && <Money label="¿A cuánto estaba el dólar?" currency="MXN" required min="0.01" value={f.rate} onChange={set("rate")} hint={`${asset?.name || "Esta cuenta"} se lleva en ${own === "USD" ? "dólares" : "pesos"}. Con esto lo convertimos.`} />}
     <Money label={kind === "compra" ? "Precio de compra de cada una" : kind === "venta" ? "Precio de venta de cada una" : "Monto"} currency={cur} required min="0.01" value={f.amount} onChange={set("amount")}
-      hint={trade ? (f.quantity && f.amount ? `Total: ${money(Number(f.quantity) * Number(f.amount), cur)}` : undefined) : kind === "dividendo" || kind === "interes" ? "Suma a tu ganancia. Si se quedó en la cuenta, actualiza también el valor." : undefined} />
+      hint={trade ? (f.quantity && f.amount ? `Total: ${money(Number(f.quantity) * Number(f.amount), cur)}` : undefined) : kind === "interes" ? "Se suma al saldo y a tu ganancia." : undefined} />
     <label>Fecha<input type="date" required max={today()} value={f.date} onChange={set("date")} /></label>
+    {old && <label className="choice"><input type="checkbox" checked={f.included} onChange={(e) => setF({ ...f, included: e.target.checked })} /><span>El valor que escribí el {day(part.asOf)} ya incluye este movimiento</span></label>}
+    {(sells || buys) && <div className="stack" style={{ gap: 8 }}><b id="cash">{sells ? "¿Qué pasó con el dinero?" : "¿De dónde salió el dinero?"}</b><div className="seg" role="radiogroup" aria-labelledby="cash">{(sells ? [["si", `Sigue en ${a.name}`], ["no", "Lo saqué"]] : [["no", "Dinero nuevo"], ["si", "De mi efectivo"]]).map(([v, l]) => <label key={v}><input type="radio" name="cash" checked={cash === v} onChange={() => setF({ ...f, cash: v })} /><span>{l}</span></label>)}</div>
+      <small>{sells ? (cash === "si" ? "Lo sumamos a tu efectivo en esta cuenta." : "Se resta de tu total.") : `Tienes ${money(purse.value, cur)} en ${purse.name}.`}</small></div>}
     <label>Nota<input maxLength={400} value={f.note} onChange={set("note")} /></label></div>
+    {preview && <dl className="card facts" style={{ padding: "4px 20px" }} role="status">{[[asset ? asset.name : "Sin desglosar", part.value, (asset ? preview.assets.find((x) => x.id === asset.id) : preview.rest).value, own], ...(live.length + (rest.value > 0 ? 1 : 0) > 1 || cash === "si" ? [[`Total de ${a.name}`, item.value, preview.value, a.currency]] : [])].map(([l, x, y, m]) => <div key={l}><dt>{l}</dt><dd>{Math.abs(x - y) < 0.005 ? `${money(y, m)}, sin cambio` : `${money(x, m)} → ${money(y, m)}`}</dd></div>)}</dl>}
     {foot("Registrar")}
   </form></Sheet>;
 }
