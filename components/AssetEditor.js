@@ -1,12 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
 import { rate } from "../lib/calc";
-import { ASSETS, KIND_ASSETS, count, money, pct, signed } from "../lib/ui";
+import { ASSETS, KIND_ASSETS, count, day, money, pct, signed, today } from "../lib/ui";
 import { suggest } from "../lib/tickers";
+import { TERM, TERMS, dueDate, isFar } from "../lib/horizon";
 import { getQuotes, useApp } from "./Provider";
 import { Currency, Money } from "./Sheet";
 
-const base = (type) => ({ asset_type: type, market: type === "cripto" ? "cripto" : ASSETS[type].market ? "us" : "", name: "", quantity: "", price: "", value: "", cost: "", unit: null, currency: null });
+const base = (type) => ({ asset_type: type, market: type === "cripto" ? "cripto" : ASSETS[type].market ? "us" : "", name: "", quantity: "", price: "", value: "", cost: "", term: "", due: "", unit: null, currency: null });
+const dueOf = (d) => (d.term === "x" ? d.due || null : d.term ? dueDate(d.term, today()) : null);
 export const blank = (kind) => base(KIND_ASSETS[kind][0]);
 const dirty = (d) => d.name || d.quantity || d.price || d.value || d.cost;
 const key = (a) => a.asset_type + "|" + a.name.trim().toLowerCase();
@@ -22,7 +24,12 @@ function parse(d, taken) {
   const name = t.code ? d.name.trim().toUpperCase() : d.name.trim();
   if (!name) return { error: t.code ? "Escribe la clave." : "Escribe el nombre." };
   if (taken.some((a) => key(a) === key({ ...d, name }))) return { error: `${name} ya está en esta cuenta. Si compraste más, registra el movimiento.` };
-  const out = { asset_type: d.asset_type, market: d.market || null, currency: d.currency, name, quantity: null };
+  const out = { asset_type: d.asset_type, market: d.market || null, currency: d.currency, name, quantity: null, matures_on: null };
+  if (TERM.includes(d.asset_type)) {
+    if (!d.term) return { error: `Dinos cuánto falta para que venza ${name}.` };
+    if (d.term === "x" && !d.due) return { error: `Escribe la fecha en que vence ${name}.` };
+    out.matures_on = dueOf(d);
+  }
   if (mode === "units") {
     const q = Number(d.quantity);
     if (!(q > 0)) return { error: `Escribe cuánto tienes de ${name}.` };
@@ -103,6 +110,9 @@ export default function AssetEditor({ kind, currency, state, onChange, taken = [
         {mode === "single" && <Money name="value" label="¿Cuánto tienes?" currency={cur} value={draft.value} onChange={set("value")} />}
         {mode === "pair" && <><Money name="cost" label="¿Cuánto pusiste?" currency={cur} value={draft.cost} onChange={set("cost")} />
           <Money name="value" label="¿Cuánto vale hoy?" currency={cur} value={draft.value} onChange={set("value")} hint="Si no lo sabes, déjalo vacío." /></>}
+        {TERM.includes(draft.asset_type) && <label>¿Cuánto falta para que venza?<select name="term" value={draft.term} onChange={set("term")}><option value="">Elige</option>{TERMS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          {draft.term === "x" && <input name="due" type="date" aria-label="Fecha en que vence" min={today()} value={draft.due} onChange={set("due")} />}
+          {dueOf(draft) ? <small role="status">Vence {draft.term === "x" ? "el" : "cerca del"} {day(dueOf(draft))}. {isFar(dueOf(draft), today()) ? "Va en “A largo plazo” y pasará solo a tu patrimonio disponible cuando falte un año." : "Se suma a tu patrimonio disponible."}</small> : draft.term === "n" && <small>Se suma a tu patrimonio disponible.</small>}</label>}
         {mode === "units" && paid > 0 && <dl className="calc"><div><dt>Pusiste</dt><dd>{money(paid, cur)}</dd></div>
           {now !== null && <><div><dt>Hoy vale</dt><dd>{money(now, cur)}</dd></div><div><dt>{now < paid ? "Pierdes" : "Ganas"}</dt><dd className={now < paid ? "down" : "up"}>{signed(now - paid, cur)} ({pct((now - paid) / paid)})</dd></div></>}</dl>}
         <button type="button" className="btn small" onClick={add}>Agregar otro</button>

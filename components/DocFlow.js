@@ -5,6 +5,7 @@ import Link from "next/link";
 import { breakdown, rate } from "../lib/calc";
 import { MAX_BYTES, RETIREMENT, matchInstitution, plan } from "../lib/documents";
 import { openPdf } from "../lib/pdf";
+import { TERM } from "../lib/horizon";
 import { BETA, blockedText } from "../lib/plan";
 import { fetchAll, supabase, errorText } from "../lib/supabase";
 import { ASSETS, KINDS, money, qty, today } from "../lib/ui";
@@ -166,7 +167,7 @@ function Review({ kind, item, doc, setDoc, options, accounts, user, reload, setT
     try {
       const all = rows.map((i) => {
         const units = ASSETS[i.asset_type].qty === "si", q = units ? i.quantity : null;
-        return { old: i.old, name: i.name.trim(), asset_type: i.asset_type, market: i.market, currency: cur, quantity: q, value: n(i.value), cost: units ? (n(i.price) === null ? null : r4(q * n(i.price))) : n(i.cost) };
+        return { old: i.old, name: i.name.trim(), asset_type: i.asset_type, market: i.market, currency: cur, matures_on: i.matures_on || null, quantity: q, value: n(i.value), cost: units ? (n(i.price) === null ? null : r4(q * n(i.price))) : n(i.cost) };
       });
       const fresh = all.filter((i) => !i.old).map(({ old, ...i }) => i);
       if (seguro && target) await run(target.policy ? supabase.from("insurance_policies").update(cleanPolicy(doc.policy)).eq("id", target.policy.id) : supabase.from("insurance_policies").insert({ account_id: target.account.id, currency: target.account.currency, ...cleanPolicy(doc.policy) }));
@@ -174,6 +175,7 @@ function Review({ kind, item, doc, setDoc, options, accounts, user, reload, setT
       else {
         const old = all.filter((i) => i.old && i.value !== null).map((i) => { const x = target.assets.find((a) => a.id === i.old), k = rate(cur, x.currency, fx); if (!k) throw Object.assign(new Error(), { text: "No tenemos el tipo de cambio ahora. Intenta en unos minutos." }); return { account_id: target.account.id, asset_id: i.old, as_of: doc.as_of, value: r4(i.value * k) }; });
         if (old.length) await run(supabase.from("balance_snapshots").upsert(old, { onConflict: "account_id,asset_id,as_of" }));
+        for (const i of all.filter((i) => i.old && i.matures_on)) await run(supabase.from("assets").update({ matures_on: i.matures_on }).eq("id", i.old));
         if (fresh.length) {
           const k = rate(cur, target.account.currency, fx) || 0, rest = target.rest;
           const b = rest?.value > 0 ? (RETIREMENT.includes(fresh[0].asset_type) ? { remaining: 0, transfer: null } : breakdown(rest, fresh.map((i) => ({ value: (i.value ?? i.cost ?? 0) * k, cost: i.cost === null ? null : i.cost * k })))) : {};
@@ -203,6 +205,7 @@ function Review({ kind, item, doc, setDoc, options, accounts, user, reload, setT
             {units && <div className="two" style={{ gridTemplateColumns: "1fr 1fr" }}><label>¿Cuántas?<input name="quantity" type="number" inputMode="decimal" step="any" min="0.0000000001" required value={i.quantity ?? ""} onChange={(e) => set(i.key, { quantity: e.target.value })} /></label>
               <Money name="price" label="Precio de compra" currency="" value={i.price} onChange={(e) => set(i.key, { price: e.target.value })} /></div>}
             <Money name="value" label={ret ? "Saldo" : "Valor total"} currency={cur} required={ret} value={i.value} onChange={(e) => set(i.key, { value: e.target.value })} />
+            {TERM.includes(i.asset_type) && <label>¿Cuándo vence?<input name="due" type="date" value={i.matures_on || ""} onChange={(e) => set(i.key, { matures_on: e.target.value })} /><small>Si falta más de un año va a largo plazo. Si no lo sabes, déjala vacía.</small></label>}
             {i.differs && <p className="note">Aquí tienes {qty(i.had)} y el documento dice {qty(i.quantity)}. Actualizamos el valor; registra la compra o venta que falta.</p>}
           </fieldset>); })}
       {!seguro && <p className="row" style={{ padding: "0 4px", minHeight: 0 }}><span className="grow">Suma</span><b>{money(sum, cur)}</b></p>}

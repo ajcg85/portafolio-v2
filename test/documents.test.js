@@ -16,7 +16,12 @@ test("avisa si no cuadra con el total o falta la fecha", () => {
 test("bolsa: calcula costo, limpia clave y descarta basura", () => {
   const a = (x) => ({ tipo: "accion", nombre: "AAPL *", en_eeuu: true, cantidad: 2, costo_promedio: 100, costo_total: null, valor: 300, ...x });
   const d = clean("bolsa", { ...H, fecha_corte: "2026-11-30", moneda: "MXN", total: 300, activos: [a(), a({ cantidad: null }), a({ nombre: "", valor: 5 }), a({ nombre: "X", cantidad: 1, valor: -5, costo_promedio: null })] }, T);
-  assert.equal(d.items.length, 1); assert.deepEqual(d.items[0], { asset_type: "accion", name: "AAPL", market: "us", quantity: 2, cost: 200, value: 300 });
+  assert.equal(d.items.length, 1); assert.deepEqual(d.items[0], { asset_type: "accion", name: "AAPL", market: "us", quantity: 2, cost: 200, value: 300, matures_on: null });
+});
+test("vencimiento: solo en CETES, bonos y plazos, y con fecha valida", () => {
+  const a = (tipo, vencimiento) => ({ tipo, nombre: "X", en_eeuu: false, cantidad: 1, costo_promedio: 1, costo_total: null, valor: 1, vencimiento });
+  const d = clean("bolsa", { ...H, moneda: "MXN", total: null, activos: [a("deuda", "2031-05-01"), a("deuda", "pronto"), a("accion", "2031-05-01")] }, T);
+  assert.deepEqual(d.items.map((i) => i.matures_on), ["2031-05-01", null, null]);
 });
 test("no deja pasar CURP, RFC ni numeros de cuenta", () => {
   assert.equal(text("Plan GOMC850101HDFRRL09 RFC GOMC850101AB1 cta 1234567890123"), "Plan RFC cta"); assert.equal(text("CETES 28 dias 2026"), "CETES 28 dias 2026");

@@ -10,10 +10,10 @@ import Donut from "../components/Donut";
 import Icon from "../components/Icon";
 import ProfileCard from "../components/ProfileCard";
 import { byType, total, totalGain, upcoming } from "../lib/calc";
+import { horizon } from "../lib/horizon";
 import { reviewDate } from "../lib/profile";
 import { KINDS, TYPES, color, day, initials, money, pct, signed, today } from "../lib/ui";
 
-const LONG = ["afore", "ppr", "seguro"];
 const RISKY = ["accion", "etf", "fibra", "cripto"];
 
 export default function Home() {
@@ -22,16 +22,17 @@ export default function Home() {
   const [view, setView] = useState("place");
   const [adding, setAdding] = useState(false);
   // Lo que normalmente no se usa en menos de un ano va aparte y no cuenta en el total.
-  const later = items.filter((i) => LONG.includes(i.account.kind)), now = items.filter((i) => !LONG.includes(i.account.kind));
-  const { mxn, missing } = total(now, fx), saved = total(later, fx).mxn;
+  const { now, later } = horizon(items, today());
+  const inMxn = (v, cur) => (cur === "MXN" ? v : fx ? v * fx : 0);
+  const far = later.map((l) => ({ ...l, mxn: inMxn(l.value, l.item.account.currency) })).sort((a, b) => b.mxn - a.mxn);
+  const { mxn, missing } = total(now, fx), saved = far.reduce((s, l) => s + l.mxn, 0);
   const g = totalGain(now, fx);
-  const toMxn = (i) => (i.account.currency === "MXN" ? i.value : fx ? i.value * fx : 0);
+  const toMxn = (i) => inMxn(i.value, i.account.currency);
   const sorted = [...now].sort((a, b) => toMxn(b) - toMxn(a));
   const types = byType(now, fx);
   const typed = Object.entries(types).map(([k, value]) => ({ id: k, name: TYPES[k].label, value, color: color(TYPES[k].c), text: money(value, "MXN", 0) })).sort((a, b) => b.value - a.value);
   const slices = view === "place" ? sorted.filter((i) => toMxn(i) > 0).map((i) => ({ id: i.account.id, name: i.account.name, value: toMxn(i), color: i.color, text: money(toMxn(i), "MXN", 0) })) : typed;
   const alone = now.length === 0; // solo tiene dinero a largo plazo
-  const far = [...later].sort((a, b) => toMxn(b) - toMxn(a)).map((i) => ({ ...i, mxn: toMxn(i) }));
   const alerts = upcoming(data.policies, today());
   const risky = mxn > 0 ? RISKY.reduce((s, k) => s + (types[k] || 0), 0) / mxn : 0;
   const review = reviewDate(data.profile.profiled_at), due = review <= new Date();
@@ -45,7 +46,7 @@ export default function Home() {
         {Profile()}
       </main> : <main className={alone ? "narrow stack" : "home"}>
         {!alone && <section className="hero stick">
-          <Donut slices={slices} label={later.length ? "Disponible" : "Tu patrimonio"} value={money(mxn, "MXN", 0)} onPick={(x) => view === "place" && router.push(`/cuenta/${x.id}`)}
+          <Donut slices={slices} label={later.length ? "Patrimonio disponible" : "Tu patrimonio"} value={money(mxn, "MXN", 0)} onPick={(x) => view === "place" && router.push(`/cuenta/${x.id}`)}
             sub={<>{fx > 0 && <span className="usd">{money(mxn / fx, "USD", 0)}</span>}{g && <em className={g.gain < 0 ? "down" : "up"}>{signed(g.gain, "MXN", 0)}{g.invested > 0 && ` (${pct(g.gain / g.invested)})`}</em>}</>} />
           <div className="seg" role="radiogroup" aria-label="Cómo dividir tu patrimonio">
             <label><input type="radio" name="view" checked={view === "place"} onChange={() => setView("place")} /><span>Dónde está</span></label>
