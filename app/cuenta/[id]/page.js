@@ -10,6 +10,7 @@ import DocFlow, { useDocs } from "../../../components/DocFlow";
 import { RETIREMENT } from "../../../lib/documents";
 import PolicyFields, { cleanPolicy, emptyPolicy } from "../../../components/PolicyFields";
 import { breakdown, rate } from "../../../lib/calc";
+import { suggest } from "../../../lib/tickers";
 import { supabase, errorText } from "../../../lib/supabase";
 import { ASSETS, FREQ, KINDS, KIND_ASSETS, POLICY, TX, count, day, initials, kindFor, money, pct, qty, signed, today } from "../../../lib/ui";
 
@@ -19,7 +20,7 @@ const round = (n) => String(Math.round(n * 100) / 100);
 export default function Account() {
   const { id } = useParams();
   const router = useRouter();
-  const { items, reload } = useApp();
+  const { items, reload, pricesAt } = useApp();
   const [sheet, setSheet] = useState(null);
   const [picked, setPicked] = useState(null); // null: sin seleccionar
   const docs = useDocs();
@@ -50,6 +51,8 @@ export default function Account() {
   const open = assets.find((x) => x.id === sheet?.asset);
   const c = a.currency;
   const auto = live.some((x) => x.live);
+  // Claves sin precio que parecen un error de dedo
+  const typos = pricesAt ? live.filter((x) => !x.live).map((x) => ({ x, hint: suggest(x.name, x.market) })).filter((t) => t.hint) : [];
 
   return (
     <div className="shell">
@@ -73,6 +76,7 @@ export default function Account() {
             {picked && <div className="tools"><button className="btn small" onClick={() => setPicked(picked.length === keys.length ? [] : keys)}>{picked.length === keys.length ? "Quitar selección" : "Todo"}</button>
               <button className="btn small" disabled={!picked.some((k) => k !== REST)} onClick={() => setSheet({ is: "move", ids: picked.filter((k) => k !== REST) })}>Mover</button>
               <button className="btn small danger" disabled={!picked.length} onClick={removePicked}>Borrar{picked.length ? ` (${picked.length})` : ""}</button></div>}
+            {typos.map(({ x, hint }) => <div key={x.id} className="note"><b>No encontramos {x.name}.</b> ¿Quisiste decir {hint.code}, de {hint.name}? <button className="inline" onClick={() => setSheet({ is: "fix", asset: x.id, name: hint.code })}>Cambiar a {hint.code}</button></div>)}
             <ul className="card rows">
             {live.map((x) => <li key={x.id}><button className="holding" {...(picked ? { role: "checkbox", "aria-checked": picked.includes(x.id), "aria-label": x.name } : {})} onClick={() => (picked ? toggle(x.id) : setSheet({ is: "asset", asset: x.id }))}>
               <span className="line">{picked ? <Tick on={picked.includes(x.id)} /> : <span className="ava sm" style={{ "--k": item.color }}>{initials(x.name)}</span>}
@@ -99,7 +103,7 @@ export default function Account() {
       {sheet?.is === "move" && <MoveSheet a={a} assets={assets.filter((x) => sheet.ids.includes(x.id))} onClose={close} />}
       {sheet?.is === "policy" && <PolicySheet a={a} policy={policy} onClose={close} />}
       {sheet?.is === "name" && <NameSheet row={a} onClose={close} />}
-      {sheet?.is === "fix" && open && <FixSheet x={open} a={a} moved={txs.some((t) => t.asset_id === open.id && t.kind !== "saldo_inicial")} first={txs.find((t) => t.asset_id === open.id && t.kind === "saldo_inicial")} onClose={close} />}
+      {sheet?.is === "fix" && open && <FixSheet x={open} a={a} name={sheet.name} moved={txs.some((t) => t.asset_id === open.id && t.kind !== "saldo_inicial")} first={txs.find((t) => t.asset_id === open.id && t.kind === "saldo_inicial")} onClose={close} />}
       {sheet?.is === "asset" && open && <Sheet title={open.name} onClose={() => setSheet((s) => (s?.is === "asset" ? null : s))}><div className="stack">
         <div className="top3"><p className="big" style={{ marginTop: 0 }}>{money(open.value, open.currency)}</p><small>{open.quantity !== null ? count(open) : ASSETS[open.asset_type].one}</small></div>
         {!(RETIREMENT.includes(open.asset_type) && !open.known) && <div className="card"><Trio x={open} /></div>}
@@ -238,10 +242,10 @@ function NameSheet({ row, onClose }) {
   </form></Sheet>;
 }
 
-function FixSheet({ x, a, moved, first, onClose }) {
+function FixSheet({ x, a, name, moved, first, onClose }) {
   const { run, foot, setError } = useSave(onClose, `${x.name} corregido`);
   const { fx } = useApp();
-  const [f, setF] = useState({ name: x.name, asset_type: x.asset_type, market: x.market || "", currency: x.currency, quantity: first?.quantity ? String(Number(first.quantity)) : "", cost: first?.amount != null ? String(Math.round((Number(first.amount) / (Number(first.quantity) || 1)) * 1e6) / 1e6) : "" });
+  const [f, setF] = useState({ name: name || x.name, asset_type: x.asset_type, market: x.market || "", currency: x.currency, quantity: first?.quantity ? String(Number(first.quantity)) : "", cost: first?.amount != null ? String(Math.round((Number(first.amount) / (Number(first.quantity) || 1)) * 1e6) / 1e6) : "" });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const t = ASSETS[f.asset_type];
   const options = [...new Set([x.asset_type, ...KIND_ASSETS[a.kind]])].filter((k) => (x.quantity !== null ? ASSETS[k].qty : ASSETS[k].qty !== "si"));

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { rate } from "../lib/calc";
 import { ASSETS, KIND_ASSETS, count, money, pct, signed } from "../lib/ui";
+import { suggest } from "../lib/tickers";
 import { getQuotes, useApp } from "./Provider";
 import { Currency, Money } from "./Sheet";
 
@@ -27,6 +28,8 @@ function parse(d, taken) {
     if (!(q > 0)) return { error: `Escribe cuánto tienes de ${name}.` };
     if (!filled(d.price)) return { error: `Escribe a qué precio compraste ${name}.` };
     if (d.pending) return { error: `Estamos buscando ${name}. Intenta en un segundo.` };
+    const hint = d.missing && !d.sure && suggest(name, d.market);
+    if (hint) return { error: `No encontramos ${name}. ¿Quisiste decir ${hint.code}, de ${hint.name}? Elige una opción junto a la clave.` };
     return { asset: { ...out, market: d.missing && t.market ? "mx" : out.market, quantity: q, cost: r4(q * Number(d.price)), value: d.unit ? r4(q * d.unit) : null } };
   }
   if (mode === "single") return filled(d.value) ? { asset: { ...out, value: Number(d.value), cost: Number(d.value) } } : { error: `Escribe cuánto tienes en ${name}.` };
@@ -56,7 +59,7 @@ export default function AssetEditor({ kind, currency, state, onChange, taken = [
   // Busca el precio de hoy al terminar de escribir la clave.
   useEffect(() => {
     const search = auto && /^[A-Z0-9.\-]{1,15}$/.test(symbol);
-    setQuote(null); patch({ unit: null, pending: search, missing: false });
+    setQuote(null); patch({ unit: null, pending: search, missing: false, sure: false });
     if (!search) return;
     let stop = false;
     const id = setTimeout(async () => {
@@ -79,6 +82,7 @@ export default function AssetEditor({ kind, currency, state, onChange, taken = [
   };
   const q = Number(draft.quantity) || 0, paid = q * (Number(draft.price) || 0), now = draft.unit ? q * draft.unit : null;
   const word = t.unit?.[1];
+  const hint = quote && !(quote.price > 0) && !draft.sure ? suggest(symbol, draft.market) : null;
   return (
     <>
       {items.length > 0 && <ul className="card rows">{items.map((a, i) => (
@@ -90,6 +94,7 @@ export default function AssetEditor({ kind, currency, state, onChange, taken = [
         <label>{t.code ? "Clave" : "Nombre"}<input name="name" maxLength={80} placeholder={t.ph} autoCapitalize={t.code ? "characters" : "sentences"} autoCorrect="off" autoComplete="off" value={draft.name} onChange={set("name")} />
           {draft.pending ? <small role="status">Buscando {symbol}…</small>
             : quote?.price > 0 ? <small role="status">{quote.name || symbol}, hoy a {money(quote.price, "USD")}. {t.market && <button type="button" className="inline" onClick={() => patch({ market: "mx" })}>Es una empresa mexicana</button>}</small>
+            : hint ? <small role="status">No encontramos {symbol}. ¿Quisiste decir {hint.code}, de {hint.name}? <button type="button" className="inline" onClick={() => { onError(""); patch({ name: hint.code }); }}>Sí, usar {hint.code}</button> <button type="button" className="inline" style={{ marginLeft: 16 }} onClick={() => { onError(""); patch({ sure: true }); }}>No, dejar {symbol}</button></small>
             : quote ? <small className="down" role="status">No encontramos {symbol}. Revisa la clave. Si es correcta, usaremos tu precio de compra hasta que lo actualices.</small>
             : draft.market === "mx" ? <small>Empresa mexicana: el precio de hoy lo actualizas tú. <button type="button" className="inline" onClick={() => patch({ market: "us" })}>Buscar en Estados Unidos</button></small> : null}</label>
         {mode === "units" && <label>{draft.asset_type === "cripto" ? "¿Cuánto compraste?" : `¿Cuánt${word === "acciones" ? "as" : "os"} ${word} compraste?`}<input name="quantity" type="number" inputMode="decimal" min="0" step="any" value={draft.quantity} onChange={set("quantity")} /></label>}
