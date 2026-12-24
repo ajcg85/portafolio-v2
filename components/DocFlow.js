@@ -51,7 +51,7 @@ export default function DocFlow({ kind, item, onClose, onBack, onManual }) {
   // El aviso siempre queda a la vista.
   useEffect(() => { if (error) errRef.current?.scrollIntoView({ block: "center" }); }, [error, step]);
   useEffect(() => { if (locked.length) { passRef.current?.scrollIntoView({ block: "center" }); passRef.current?.focus({ preventScroll: true }); } }, [locked]);
-  const fileRef = useRef(null), camRef = useRef(null), alive = useRef(true);
+  const fileRef = useRef(null), imgRef = useRef(null), camRef = useRef(null), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const options = data.institutions.filter((i) => KINDS[kind].cat.includes(i.category));
 
@@ -113,9 +113,9 @@ export default function DocFlow({ kind, item, onClose, onBack, onManual }) {
       <section className="card stack">
         <h3>Antes de subirlo</h3>
         <ul className="tips">
+          <li><Icon n="layers" /><span><b>Lo más fácil: una foto o captura</b> de la página donde vienen {kind === "seguro" ? "la suma asegurada y el costo" : "tus saldos"}.</span></li>
           <li><Icon n="shield" /><span>Una IA lo lee y llena tus datos. <b>No guardamos el archivo</b> ni tu CURP, RFC, NSS o domicilio.</span></li>
           <li><Icon n="check" /><span>Tú revisas y corriges todo antes de guardar.</span></li>
-          <li><Icon n="layers" /><span><b>¿Tu PDF tiene contraseña?</b> Te la pedimos y se abre aquí, en tu dispositivo.</span></li>
           <li><Icon n="edit" /><span>Puedes tapar tus datos personales. Solo necesitamos los montos.</span></li>
           {kind === "seguro" && <li><Icon n="leaf" /><span><b>Sube solo la carátula.</b> No incluyas cuestionarios médicos ni padecimientos.</span></li>}
         </ul>
@@ -131,12 +131,14 @@ export default function DocFlow({ kind, item, onClose, onBack, onManual }) {
         <button className="btn primary" disabled={opening}>{opening ? "Abriendo…" : "Abrir PDF"}</button>
         <button type="button" className="link" style={{ justifySelf: "center" }} onClick={() => { setLocked(locked.slice(1)); setPass(""); setWrong(false); }}>Quitar este archivo</button>
       </form>}
-      <input ref={fileRef} type="file" hidden multiple accept="application/pdf,image/*" onChange={add} data-doc="file" />
+      <input ref={fileRef} type="file" hidden multiple accept="application/pdf" onChange={add} data-doc="file" />
+      <input ref={imgRef} type="file" hidden multiple accept="image/*" onChange={add} />
       <input ref={camRef} type="file" hidden accept="image/*" capture="environment" onChange={add} />
       {files.length > 0 && !locked.length && <button type="button" className="btn primary" disabled={!ok || opening} onClick={read}>Leer documento</button>}
       <div className="two" style={{ gridTemplateColumns: "1fr 1fr" }}>
-        <button type="button" className={files.length || locked.length ? "btn" : "btn primary"} disabled={!ok || opening || files.length >= MAX_FILES} onClick={() => fileRef.current.click()}>{files.length ? "Agregar otro" : "Elegir archivo"}</button>
+        <button type="button" className={files.length || locked.length ? "btn" : "btn primary"} disabled={!ok || opening || files.length >= MAX_FILES} onClick={() => imgRef.current.click()}>{files.length ? "Agregar otra" : "Elegir fotos"}</button>
         <button type="button" className="btn" disabled={!ok || files.length >= MAX_FILES} onClick={() => camRef.current.click()}>Tomar foto</button></div>
+      <button type="button" className="link" style={{ justifySelf: "center" }} disabled={!ok || opening || files.length >= MAX_FILES} onClick={() => fileRef.current.click()}>Prefiero subir un PDF</button>
       {onManual && <button type="button" className="link" style={{ justifySelf: "center" }} onClick={onManual}>Escribirlo a mano</button>}
     </div></Sheet>
   );
