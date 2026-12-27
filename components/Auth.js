@@ -1,8 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase, errorText } from "../lib/supabase";
+import { markActive } from "../lib/leave";
 import { Mark } from "./Icon";
+import PasswordField from "./PasswordField";
 
 const TEXT = {
   entrar: { title: "Entra a tu portafolio", button: "Entrar" },
@@ -16,12 +18,14 @@ export default function Auth() {
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => { try { if (sessionStorage.getItem("portafolio-cerrada")) { sessionStorage.removeItem("portafolio-cerrada"); setMsg({ text: "Cerramos tu sesión porque pasaron 20 minutos sin actividad." }); } } catch {} }, []);
   const go = (m) => { setMode(m); setMsg(null); setPassword(""); };
 
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setMsg(null);
     try {
+      markActive();
       const home = window.location.origin;
       const res = mode === "entrar" ? await supabase.auth.signInWithPassword({ email, password })
         : mode === "crear" ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo: home } })
@@ -43,12 +47,8 @@ export default function Auth() {
       <form className="card" onSubmit={submit}>
         <h2>{TEXT[mode].title}</h2>
         <label>Correo<input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-        {mode !== "recuperar" && (
-          <label>Contraseña
-            <input type="password" required minLength={mode === "crear" ? 10 : undefined} autoComplete={mode === "crear" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} />
-            {mode === "crear" && <small>Mínimo 10 caracteres.</small>}
-          </label>
-        )}
+        {mode === "crear" && <PasswordField value={password} onChange={setPassword} />}
+        {mode === "entrar" && <label>Contraseña<input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>}
         {msg && <p className={msg.bad ? "note bad" : "note"} role={msg.bad ? "alert" : "status"}>{msg.text}</p>}
         <button className="btn primary" disabled={busy}>{busy ? "Un momento…" : TEXT[mode].button}</button>
         <div className="links">

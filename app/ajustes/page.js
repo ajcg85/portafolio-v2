@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Dock from "../../components/Dock";
 import { useApp } from "../../components/Provider";
 import { supabase, errorText } from "../../lib/supabase";
+import { leave } from "../../lib/leave";
 import { today } from "../../lib/ui";
 
 export default function Settings() {
@@ -29,13 +30,13 @@ export default function Settings() {
   const wipe = async () => {
     const { error } = await supabase.rpc("delete_my_account");
     if (error) return errorText(error);
-    await supabase.auth.signOut({ scope: "local" });
+    await leave();
   };
 
   return (
     <div className="shell"><h1 className="title narrow">Ajustes</h1>
       <main className="narrow stack">
-        <section className="card stack"><div><h3>{data.profile.display_name}</h3><p className="hint">{user.email}</p></div><button className="btn" onClick={() => supabase.auth.signOut({ scope: "local" })}>Salir</button></section>
+        <section className="card stack"><div><h3>{data.profile.display_name}</h3><p className="hint">{user.email}</p></div><button className="btn" onClick={() => leave()}>Salir</button></section>
         <section className="card stack"><div><h3>Tus datos</h3><p className="hint">Descarga todo lo que has registrado.</p></div><button className="btn" onClick={download}>Descargar mis datos</button><p className="fine"><Link href="/privacidad">Privacidad</Link> <Link href="/terminos">Términos</Link></p></section>
         <section className="card"><label className="choice"><input type="checkbox" checked={!!data.profile.stats_ok_at} onChange={toggleStats} /><span><b>Participar en estadísticas de grupo</b><small>Usamos tu institución y tipo de producto, nunca tus montos ni quién eres. Podemos vender esas estadísticas a instituciones financieras.</small></span></label></section>
         <Danger title="Empezar de cero" text="Se borran todas tus cuentas, activos y movimientos. Conservas tu usuario y tu perfil. No se puede deshacer." action="Borrar todas mis cuentas" run={clear} />

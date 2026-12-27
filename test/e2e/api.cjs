@@ -2,13 +2,14 @@ const http=require('http'),{Pool,types}=require('pg');[1082].forEach(t=>types.se
 const pool=new Pool({host:'/var/tmp/pg',port:5544,user:'postgres',database:'postgres'});const id=s=>'"'+s.replace(/[^a-z_]/g,'')+'"';
 const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url');const tok=u=>[b64({alg:'HS256',typ:'JWT'}),b64({sub:u.id,role:'authenticated',exp:4e9}),'x'].join('.');
 const uid=q=>{try{return JSON.parse(Buffer.from((q.headers.authorization||'').split('.')[1],'base64url')).sub}catch{return null}};
-const sess=u=>({access_token:tok(u),token_type:'bearer',expires_in:3600,expires_at:4e9,refresh_token:'r',user:{id:u.id,email:u.email,aud:'authenticated'}});
+const sess=u=>({access_token:tok(u),token_type:'bearer',expires_in:3600,expires_at:4e9,refresh_token:'r',user:{id:u.id,email:u.email,aud:'authenticated',last_sign_in_at:new Date().toISOString()}});
 http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d).on('end',async()=>{
  const h={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*','access-control-expose-headers':'*','content-type':'application/json'};const send=(c,o)=>{r.writeHead(c,h);r.end(o===undefined?'':JSON.stringify(o))};
  if(q.method=='OPTIONS')return send(200,{});const u=new URL(q.url,'http://x'),j=b?JSON.parse(b):null,P=u.searchParams;
  if(u.pathname.startsWith('/auth/v1')){const p=u.pathname.slice(9);
   if(p=='signup'){try{const x=(await pool.query('insert into auth.users(email,pw) values($1,$2) returning *',[j.email,j.password])).rows[0];return send(200,sess(x))}catch{return send(422,{error_code:'user_already_exists',message:'x'})}}
   if(p=='token'){const x=(await pool.query('select * from auth.users where email=$1 and pw=$2',[j.email,j.password])).rows[0];return x?send(200,sess(x)):send(400,{error_code:'invalid_credentials',message:'x'})}
+  if(p=='user'&&q.method=='PUT'&&uid(q)){await pool.query('update auth.users set pw=$1 where id=$2',[j.password,uid(q)]);return send(200,{id:uid(q)})}
   return p=='logout'?send(204):uid(q)?send(200,{id:uid(q)}):send(401,{})}
  if(u.pathname=='/v1/messages'){const m=j.messages[0].content,ask=m.at(-1).text,docs=m.slice(0,-1),h={legible:true,correcto:true};global.ai=(global.ai||[]).concat({model:j.model,n:docs.length,types:docs.map(d=>d.source.media_type),size:docs.map(d=>d.source.data.length)});
   const raw=Buffer.from(docs[0].source.data,'base64').toString('latin1');let o;

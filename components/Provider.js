@@ -2,12 +2,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import { supabase, fetchAll, errorText } from "../lib/supabase";
+import { lastActive, leave, markActive } from "../lib/leave";
+import { WARN, timeLeft } from "../lib/session";
 import { summarize } from "../lib/calc";
 import { merge, slot } from "../lib/quotes";
 import { color } from "../lib/ui";
 import Auth from "./Auth";
 import Icon from "./Icon";
 import Quiz from "./Quiz";
+import Sheet from "./Sheet";
 import Welcome, { CONSENTS } from "./Welcome";
 
 const Ctx = createContext(null);
@@ -30,12 +33,33 @@ export function Provider({ children }) {
 
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+      // Al volver despues de 20 minutos no se muestra nada: se cierra primero. Fuera del aviso, como pide Supabase.
+      if (session && timeLeft(lastActive(), session.user.last_sign_in_at) <= 0) return void setTimeout(() => leave(true), 0);
       setUser((old) => (old?.id === session?.user?.id && old !== undefined ? old : session?.user || null));
     });
     return () => sub.subscription.unsubscribe();
   }, []);
 
   const uid = user?.id;
+  // Cierre por inactividad. La hora se comparte entre pestanas.
+  const [left, setLeft] = useState(null);
+  const since = user?.last_sign_in_at;
+  useEffect(() => {
+    if (!uid) return setLeft(null);
+    markActive();
+    let last = Date.now(), done = false;
+    const check = () => {
+      if (done) return;
+      const ms = timeLeft(lastActive() || last, since);
+      if (ms <= 0) { done = true; leave(true); } else setLeft(ms <= WARN ? Math.ceil(ms / 1000) : null);
+    };
+    const touch = () => { if (!done && timeLeft(lastActive() || last, since) > WARN && Date.now() - last > 5000) { last = Date.now(); markActive(); } };
+    const events = ["pointerdown", "pointermove", "keydown", "scroll", "touchstart"];
+    events.forEach((e) => window.addEventListener(e, touch, { passive: true, capture: true }));
+    document.addEventListener("visibilitychange", check);
+    const t = setInterval(check, 1000);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", check); events.forEach((e) => window.removeEventListener(e, touch, { capture: true })); };
+  }, [uid, since]);
   const reload = useCallback(async () => {
     if (!uid) return;
     try {
@@ -114,5 +138,5 @@ export function Provider({ children }) {
   const accepted = CONSENTS.every((c) => data.consents.some((x) => x.document === c.document && x.version === c.version));
   if (!accepted || !data.profile) return <Welcome userId={uid} profile={data.profile} onDone={reload} />;
   if (!data.profile.profiled_at) return <Quiz userId={uid} onDone={reload} />;
-  return <Ctx.Provider value={{ user, data, items, fx, reload, error, setToast, pricesAt: quotes.at }}>{children}{toast && <p className="toast" role="status"><Icon n="check" />{toast}</p>}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, data, items, fx, reload, error, setToast, pricesAt: quotes.at }}>{children}{left !== null && <Sheet title="¿Sigues ahí?" onClose={() => { markActive(); setLeft(null); }}><div className="stack"><p style={{ textAlign: "center" }} role="timer">Por seguridad, cerraremos tu sesión en {left} {left === 1 ? "segundo" : "segundos"}.</p><button className="btn primary" onClick={() => { markActive(); setLeft(null); }}>Seguir aquí</button><button className="btn" onClick={() => leave()}>Salir</button></div></Sheet>}{toast && <p className="toast" role="status"><Icon n="check" />{toast}</p>}</Ctx.Provider>;
 }
