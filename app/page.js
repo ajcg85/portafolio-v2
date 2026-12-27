@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "../components/Provider";
 import AddAccount from "../components/AddAccount";
+import Merge from "../components/Merge";
 import Later from "../components/Later";
 import Dock from "../components/Dock";
 import Donut from "../components/Donut";
@@ -57,6 +58,7 @@ export default function Home() {
           {g?.partial > 0 && <p className="fine">Tu ganancia no incluye {g.partial === 1 ? "una cuenta" : `${g.partial} cuentas`} sin costo registrado.</p>}
         </section>}
         <div className="stack" style={{ gap: 28 }}>
+          <Merge />
           {!alone && <section className="sec"><h2>{view === "place" ? "Tus plataformas" : "Tus activos"}</h2>
             {view === "place" ? <ul className="card rows">{sorted.map((i) => { const live = i.assets.filter((x) => !x.closed && x.value > 0); return (
               <li key={i.account.id}><Link className="row" href={`/cuenta/${i.account.id}`}>

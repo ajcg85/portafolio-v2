@@ -5,15 +5,16 @@ import { useParams, useRouter } from "next/navigation";
 import { useApp } from "../../../components/Provider";
 import Icon from "../../../components/Icon";
 import Sheet, { Currency, Money } from "../../../components/Sheet";
-import AssetEditor, { blank, collect, draftValue, worthOf } from "../../../components/AssetEditor";
+import AssetsSheet from "../../../components/AssetsSheet";
+import useSave from "../../../components/useSave";
 import DocFlow, { useDocs } from "../../../components/DocFlow";
 import { RETIREMENT } from "../../../lib/documents";
 import PolicyFields, { cleanPolicy, emptyPolicy } from "../../../components/PolicyFields";
-import { breakdown, quantityAt, rate, summarize, wouldBreak } from "../../../lib/calc";
+import { quantityAt, rate, summarize, wouldBreak } from "../../../lib/calc";
 import { LONG, TERM, isFar } from "../../../lib/horizon";
 import { suggest } from "../../../lib/tickers";
 import { supabase, errorText } from "../../../lib/supabase";
-import { ASSETS, FREQ, KINDS, KIND_ASSETS, POLICY, TX, count, day, initials, kindFor, money, pct, qty, signed, today } from "../../../lib/ui";
+import { ASSETS, FREQ, KINDS, POLICY, TX, assetOptions, count, day, holds, initials, kindFor, money, pct, qty, sameAccount, signed, today } from "../../../lib/ui";
 
 const REST = "rest";
 const round = (n) => String(Math.round(n * 100) / 100);
@@ -70,7 +71,7 @@ export default function Account() {
         <section className="stick">
           <div className="top3">
             <span className="ava lg" style={{ "--k": item.color }}>{initials(a.name.replace(/^(Afore|Seguros) /, ""))}</span>
-            <h2 style={{ marginTop: 6 }}>{a.name}</h2><small>{KINDS[a.kind].label}{item.institution && item.institution !== a.name ? ` en ${item.institution}` : ""}</small>
+            <h2 style={{ marginTop: 6 }}>{a.name}</h2><small>{holds(a, assets.filter((x) => !x.closed))}{item.institution && item.institution !== a.name ? ` en ${item.institution}` : ""}</small>
             {!seguro && <><p className="big">{money(item.value, c)}</p>
               {item.gain !== null && <p className={item.gain < 0 ? "pill down" : "pill up"}>{signed(item.gain, c)} ({pct(item.gain / item.invested)})</p>}
               {item.value > 0 && <small>{item.estimated ? "Falta el precio de hoy de algunos activos. Mientras, contamos lo que pusiste." : item.asOf ? `${auto ? "Precios de mercado y valores" : "Valores"} del ${day(item.asOf)}` : "Con precios de mercado"}</small>}</>}
@@ -107,7 +108,7 @@ export default function Account() {
           <div className="links" style={{ padding: "0 4px" }}><button className="link" onClick={() => setSheet({ is: "name" })}>Cambiar nombre</button><button className="link down" onClick={() => remove("accounts", a.id, `¿Borrar ${a.name}?`, "Se borran todos sus activos y su historial.")}>Borrar toda la cuenta</button></div>
         </div>
       </main>
-      {sheet?.is === "assets" && <AssetsSheet a={a} rest={rest} taken={assets} onClose={close} />}
+      {sheet?.is === "assets" && <AssetsSheet a={a} item={item} onClose={close} />}
       {sheet?.is === "values" && <ValuesSheet a={a} txs={txs} live={live} rest={rest} onClose={close} />}
       {sheet?.is === "tx" && <TxSheet key={sheet.asset + sheet.kind} a={a} item={item} live={live} rest={rest} loose={loose} start={sheet} onClose={close} onNew={() => setSheet({ is: "assets" })} />}
       {sheet?.is === "doc" && <DocFlow kind={a.kind} item={item} onClose={close} />}
@@ -153,48 +154,6 @@ function Policy({ p, cur }) {
 }
 
 // Guarda, recarga y regresa al inicio con un aviso de donde quedo.
-function useSave(onClose, done) {
-  const { reload, setToast } = useApp();
-  const router = useRouter();
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const run = async (query, message = done) => {
-    setBusy(true); setError("");
-    try {
-      const { error } = await query;
-      if (error?.code === "23505") throw Object.assign(new Error(), { text: "Ya hay un activo con ese nombre en esa cuenta." });
-      if (error) throw error;
-      await reload(); onClose(); setToast(message); router.push("/");
-    } catch (e) { setError(e.text || errorText(e)); setBusy(false); }
-  };
-  const foot = (label) => <>{error && <p className="note bad" role="alert">{error}</p>}<button className="btn primary" disabled={busy}>{busy ? "Guardando…" : label}</button></>;
-  return { run, foot, setError, error, busy };
-}
-
-function AssetsSheet({ a, rest, taken, onClose }) {
-  const { run, foot, setError } = useSave(onClose, `Guardado en ${a.name}`);
-  const { fx } = useApp();
-  const [state, setState] = useState({ items: [], draft: blank(a.kind) });
-  const [inside, setInside] = useState(true);
-  const has = rest.value > 0;
-  const to = (cur) => rate(cur || a.currency, a.currency, fx);
-  const sum = state.items.reduce((s, i) => s + worthOf(i) * (to(i.currency) || 0), 0) + draftValue(state.draft) * (to(state.draft.currency) || 0);
-  const save = (e) => {
-    e.preventDefault();
-    const got = collect(state, taken);
-    if (got.error) return setError(got.error);
-    if (has && inside && got.items.some((i) => !to(i.currency))) return setError("No tenemos el tipo de cambio ahora. Intenta en unos minutos.");
-    const b = has && inside ? breakdown(rest, got.items.map((i) => ({ value: worthOf(i) * to(i.currency), cost: i.cost === null ? null : i.cost * to(i.currency) }))) : {};
-    run(supabase.rpc("add_assets", { p_account_id: a.id, p_assets: got.items, p_as_of: today(), p_remaining: b.remaining ?? null, p_transfer: b.transfer ?? null }));
-  };
-  return <Sheet title={`Agregar a ${a.name}`} onClose={onClose}><form onSubmit={save}>
-    {has && <label className="choice card" style={{ padding: "10px 20px" }}><input type="checkbox" checked={inside} onChange={(e) => setInside(e.target.checked)} /><span>Son parte de los {money(rest.value, a.currency)} que ya registré</span></label>}
-    <AssetEditor kind={a.kind} currency={a.currency} state={state} onChange={setState} taken={taken} onError={setError} />
-    {has && inside && sum > 0 && <p className="note" role="status">{sum > rest.value + 0.005 ? `Suman ${money(sum - rest.value, a.currency)} más que el total que tenías. El total de la cuenta va a subir.` : sum > rest.value - 0.005 ? "Con esto la cuenta queda desglosada por completo." : `Faltarían ${money(rest.value - sum, a.currency)} por desglosar.`}</p>}
-    {foot("Guardar activos")}
-  </form></Sheet>;
-}
-
 function ValuesSheet({ a, txs, live, rest, onClose }) {
   const { run, foot } = useSave(onClose, `Valores actualizados en ${a.name}`);
   const rows = [...live.filter((x) => !x.live).map((x) => ({ id: x.id, name: x.name, value: x.quantity ? x.unit : x.value, units: !!x.quantity, cur: x.currency })), ...(rest.value > 0 || !live.length ? [{ id: REST, name: live.length ? "Sin desglosar" : "¿Cuánto vale la cuenta?", value: rest.value }] : [])];
@@ -289,7 +248,7 @@ function FixSheet({ x, a, name, moved, first, onClose }) {
   const [f, setF] = useState({ name: name || x.name, asset_type: x.asset_type, market: x.market || "", currency: x.currency, due: x.matures_on || "", quantity: first?.quantity ? String(Number(first.quantity)) : "", cost: first?.amount != null ? String(Math.round((Number(first.amount) / (Number(first.quantity) || 1)) * 1e6) / 1e6) : "" });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const t = ASSETS[f.asset_type];
-  const options = [...new Set([x.asset_type, ...KIND_ASSETS[a.kind]])].filter((k) => (x.quantity !== null ? ASSETS[k].qty : ASSETS[k].qty !== "si"));
+  const options = [...new Set([x.asset_type, ...assetOptions(a.kind)])].filter((k) => (x.quantity !== null ? ASSETS[k].qty : ASSETS[k].qty !== "si"));
   const term = TERM.includes(f.asset_type);
   const save = (e) => {
     e.preventDefault();
@@ -346,13 +305,16 @@ function MoveSheet({ a, assets, onClose }) {
   const send = (name, args) => run(supabase.rpc("move_assets", { p_ids: ids, ...args }), `Movido a ${name}`);
   const plain = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const list = data.institutions.filter((i) => i.category !== "seguro" && plain(i.name).includes(plain(find.trim())));
-  const create = (i) => { const kind = { afore: "afore", ppr: "ppr" }[i.category] || kindFor(assets.map((x) => x.asset_type)); send(i.name, { p_institution_id: i.id, p_name: i.name, p_kind: kind, p_currency: i.country === "US" ? "USD" : "MXN" }); };
+  const create = (i) => {
+    const same = !["afore", "ppr"].includes(i.category) && sameAccount(items, i.id);
+    if (same) return same.account.id === a.id ? onClose() : send(same.account.name, { p_account_id: same.account.id });
+    const kind = { afore: "afore", ppr: "ppr" }[i.category] || kindFor(assets.map((x) => x.asset_type)); send(i.name, { p_institution_id: i.id, p_name: i.name, p_kind: kind, p_currency: i.country === "US" ? "USD" : "MXN" }); };
   return <Sheet title={fresh ? "Otra plataforma" : "¿A dónde lo movemos?"} onClose={onClose} onBack={fresh ? () => setFresh(false) : undefined}><div className="stack">
     <p className="hint">Se mueve {names} con todo su historial.</p>
     {error && <p className="note bad" role="alert">{error}</p>}
     {fresh && <input aria-label="Buscar institución" placeholder="Buscar" value={find} onChange={(e) => setFind(e.target.value)} style={{ background: "var(--card)" }} />}
     <ul className="card picks">{fresh ? list.map((i) => <li key={i.id}><button className="row pick" disabled={busy} onClick={() => create(i)}><span className="ava sm">{initials(i.name)}</span><span className="grow">{i.name}</span><Icon n="next" className="chev" /></button></li>)
-      : <>{others.map((i) => <li key={i.account.id}><button className="row pick" disabled={busy} onClick={() => send(i.account.name, { p_account_id: i.account.id })}><span className="ava sm" style={{ "--k": i.color }}>{initials(i.account.name)}</span><span className="grow"><b>{i.account.name}</b><small>{KINDS[i.account.kind].label}</small></span><Icon n="next" className="chev" /></button></li>)}
+      : <>{others.map((i) => <li key={i.account.id}><button className="row pick" disabled={busy} onClick={() => send(i.account.name, { p_account_id: i.account.id })}><span className="ava sm" style={{ "--k": i.color }}>{initials(i.account.name)}</span><span className="grow"><b>{i.account.name}</b><small>{holds(i.account, i.assets.filter((x) => !x.closed))}</small></span><Icon n="next" className="chev" /></button></li>)}
         <li><button className="row pick" onClick={() => setFresh(true)}><span className="ava sm"><Icon n="plus" /></span><span className="grow">Una que todavía no agrego</span><Icon n="next" className="chev" /></button></li></>}
       {fresh && !list.length && <li className="row">No encontramos esa institución.</li>}</ul>
   </div></Sheet>;

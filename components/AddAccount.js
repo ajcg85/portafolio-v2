@@ -2,17 +2,18 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, errorText } from "../lib/supabase";
-import { KINDS, initials, today } from "../lib/ui";
+import { KINDS, NOW_KINDS, initials, sameAccount, today } from "../lib/ui";
 import { useApp } from "./Provider";
 import Icon from "./Icon";
 import Sheet, { Money } from "./Sheet";
 import AssetEditor, { blank, collect } from "./AssetEditor";
+import AssetsSheet from "./AssetsSheet";
 import DocFlow, { useDocs } from "./DocFlow";
 import { DOC_FIRST, MANUAL } from "../lib/documents";
 import PolicyFields, { cleanPolicy, emptyPolicy } from "./PolicyFields";
 
 export default function AddAccount({ onClose }) {
-  const { data, reload, setToast } = useApp();
+  const { data, items, reload, setToast } = useApp();
   const router = useRouter();
   const [kind, setKind] = useState(null);
   const [inst, setInst] = useState(null);
@@ -28,9 +29,13 @@ export default function AddAccount({ onClose }) {
   const choose = (k) => { setKind(k); setDoc(false); setError(""); setMode(k === "afore" ? "total" : "assets"); if (k !== "seguro") setAssets({ items: [], draft: blank(k) }); setInst(k === "otro" ? { id: null } : null); setF({ ...f, name: "" }); };
   const pick = (i) => { setDoc(!!docs && DOC_FIRST.includes(kind)); setInst(i || { id: null }); setF({ ...f, name: i ? i.name : "", currency: i?.country === "US" ? "USD" : "MXN" }); };
 
+  // Una sola cuenta por institucion: si ya existe, lo nuevo se agrega ahi.
+  const same = inst && NOW_KINDS.includes(kind) ? sameAccount(items, inst.id) : null;
+
   const save = async (e) => {
     e.preventDefault();
     setError("");
+    if (!inst.id && items.some((i) => i.account.name.trim().toLowerCase() === f.name.trim().toLowerCase())) return setError(`Ya tienes una cuenta llamada ${f.name.trim()}. Ábrela y toca “Agregar activos”.`);
     const seguro = kind === "seguro", detail = !seguro && mode === "assets", plain = !seguro && !detail;
     const got = detail ? collect(assets) : null;
     if (got?.error) return setError(got.error);
@@ -51,15 +56,17 @@ export default function AddAccount({ onClose }) {
       <li key={k}><button className="row pick" onClick={() => choose(k)}><span className="ava sm" style={{ "--k": "var(--accent)" }}><Icon n={v.icon} /></span><span className="grow"><b>{v.label}</b><small>{v.text}</small></span><Icon n="next" className="chev" /></button></li>
     ))}</ul></Sheet>
   );
-  if (doc) return <DocFlow kind={kind} inst={inst} onClose={onClose} onBack={() => { setDoc(false); if (DOC_FIRST.includes(kind)) setInst(null); }} onManual={MANUAL && DOC_FIRST.includes(kind) ? () => setDoc(false) : undefined} />;
+  if (doc) return <DocFlow kind={kind} inst={inst} item={same || undefined} onClose={onClose} onBack={() => { setDoc(false); if (DOC_FIRST.includes(kind)) setInst(null); }} onManual={MANUAL && DOC_FIRST.includes(kind) ? () => setDoc(false) : undefined} />;
   if (!inst) return (
     <Sheet title="¿En dónde está?" onClose={onClose} onBack={() => setKind(null)}><ul className="card picks">
       {options.map((i) => <li key={i.id}><button className="row pick" onClick={() => pick(i)}><span className="ava sm">{initials(i.name.replace(/^(Afore|Seguros) /, ""))}</span><span className="grow">{i.name}</span><Icon n="next" className="chev" /></button></li>)}
       <li><button className="row pick" onClick={() => pick(null)}><span className="ava sm"><Icon n="plus" /></span><span className="grow">Otra institución</span><Icon n="next" className="chev" /></button></li></ul></Sheet>
   );
+  const upload = docs && kind !== "otro" && <button type="button" className="card row docbtn" onClick={() => setDoc(true)}><span className="ava sm" style={{ "--k": "var(--accent)" }}><Icon n="layers" /></span><span className="grow"><b>{kind === "seguro" ? "Subir póliza" : "Subir estado de cuenta"}</b><small>Lo leemos y llenamos tus datos</small></span><Icon n="next" className="chev" /></button>;
+  if (same) return <AssetsSheet a={same.account} item={same} kind={kind} onBack={() => setInst(null)} onClose={onClose} top={<><p className="note" style={{ marginBottom: 16 }}>Ya tienes {same.account.name}. Lo que agregues queda en esa misma cuenta.</p>{upload}</>} />;
   return (
     <Sheet title={inst.id ? data.institutions.find((i) => i.id === inst.id).name : KINDS[kind].label} onClose={onClose} onBack={() => (kind === "otro" ? setKind(null) : setInst(null))}>
-      {docs && kind !== "otro" && <button type="button" className="card row docbtn" onClick={() => setDoc(true)}><span className="ava sm" style={{ "--k": "var(--accent)" }}><Icon n="layers" /></span><span className="grow"><b>{kind === "seguro" ? "Subir póliza" : "Subir estado de cuenta"}</b><small>Lo leemos y llenamos tus datos</small></span><Icon n="next" className="chev" /></button>}
+      {upload}
       <form onSubmit={save}>
         {(!inst.id || kind === "seguro" || mode === "total") && <div className="card two">
           {!inst.id && <label>Nombre<input required maxLength={80} pattern=".*\S.*" value={f.name} onChange={set("name")} placeholder="Ej. Mis acciones" /></label>}

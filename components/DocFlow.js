@@ -8,7 +8,7 @@ import { openPdf } from "../lib/pdf";
 import { TERM } from "../lib/horizon";
 import { BETA, blockedText } from "../lib/plan";
 import { fetchAll, supabase, errorText } from "../lib/supabase";
-import { ASSETS, KINDS, money, qty, today } from "../lib/ui";
+import { NOW_KINDS, sameAccount, ASSETS, KINDS, money, qty, today } from "../lib/ui";
 import { useApp } from "./Provider";
 import Icon from "./Icon";
 import Sheet, { Currency, Money } from "./Sheet";
@@ -153,8 +153,8 @@ function Review({ kind, item, doc, setDoc, options, accounts, user, reload, setT
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const seguro = kind === "seguro";
-  // En Afore y PPR un segundo documento actualiza la cuenta que ya existe.
-  const target = item || (["afore", "ppr"].includes(kind) && doc.inst ? accounts.find((i) => i.account.kind === kind && i.account.institution_id === doc.inst) : null);
+  // Un segundo documento de la misma institucion actualiza la cuenta que ya existe.
+  const target = item || (["afore", "ppr"].includes(kind) && doc.inst ? accounts.find((i) => i.account.kind === kind && i.account.institution_id === doc.inst) : null) || (NOW_KINDS.includes(kind) ? sameAccount(accounts, doc.inst) : null);
   const rows = plan(doc.items.map((i) => ({ ...i, quantity: n(i.quantity) })), target?.assets || []);
   const set = (k, x) => setDoc({ ...doc, items: doc.items.map((i) => (i.key === k ? { ...i, ...x } : i)) });
   const cur = doc.currency;
