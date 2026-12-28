@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { supabase, errorText } from "../lib/supabase";
-import { Mark } from "./Icon";
+import { Brand } from "./Icon";
 
 export const CONSENTS = [
   { document: "aviso_privacidad", version: "beta-2", text: <>Leí el <Link href="/privacidad" target="_blank">aviso de privacidad</Link>.</> },
@@ -29,7 +29,7 @@ export default function Welcome({ userId, profile, onDone }) {
   };
   return (
     <main className="quiz" style={{ gridTemplateRows: "auto auto" }}>
-      <p className="brand"><Mark /> Portafolio</p>
+      <Brand />
       <form onSubmit={save}>
         <div><h1>{profile ? "Actualizamos nuestros documentos" : "Vamos a conocerte"}</h1>{!profile && <p className="hint" style={{ marginTop: 10 }}>Primero lo básico. Después son 12 preguntas para armar tu perfil de inversionista, unos 2 minutos.</p>}</div>
         <label>¿Cómo te llamamos?<input required maxLength={80} pattern=".*\S.*" autoComplete="given-name" style={{ background: "var(--card)" }} value={name} onChange={(e) => setName(e.target.value)} /></label>

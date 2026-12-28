@@ -14,7 +14,7 @@ export default function Settings() {
   const download = () => {
     const { institutions, uid, ...mine } = data;
     const url = URL.createObjectURL(new Blob([JSON.stringify(mine, null, 2)], { type: "application/json" }));
-    Object.assign(document.createElement("a"), { href: url, download: `portafolio-${today()}.json` }).click();
+    Object.assign(document.createElement("a"), { href: url, download: `kordanza-${today()}.json` }).click();
     URL.revokeObjectURL(url);
   };
   const clear = async () => {

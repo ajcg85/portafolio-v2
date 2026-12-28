@@ -7,4 +7,7 @@ const P = {
   plus: "M12 5v14M5 12h14", swap: "M7 4v16M7 4L3 8M7 4l4 4M17 20V4M17 20l4-4M17 20l-4-4", refresh: "M20 11a8 8 0 10-2 6M20 5v6h-6", back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", close: "M6 6l12 12M18 6L6 18", check: "M5 13l4 4L19 7", edit: "M4 20l1-4L16 5l3 3L8 19l-4 1z",
 };
 export default function Icon({ n, className = "" }) { return <svg className={"i " + className} viewBox="0 0 24 24" aria-hidden="true"><path d={P[n]} /></svg>; }
-export function Mark() { return <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2a12 12 0 0112 12h-7a5 5 0 00-5-5z" fill="var(--c1)" /><path d="M26 16A12 12 0 018 24.4l3.6-6A5 5 0 0018.600 16z" fill="var(--c2)" /><path d="M6.300 23.200A12 12 0 0112 2v7.200a5 5 0 00-2 7.900z" fill="var(--c3)" /></svg>; }
+// Las tres piezas de la K. Las comparten el logo, el fondo de la entrada y los iconos de scripts/iconos.mjs.
+export const Pieces = ({ a = "#fff", b = "#85CED1", c = "#FF8A4C", edge = "#fff" }) => <><rect x="19" y="14" width="20" height="72" rx="10" fill={a} /><rect x="-26" y="-10" width="52" height="20" rx="10" transform="translate(61 36) rotate(-45)" fill={b} fillOpacity=".86" stroke={edge} strokeOpacity=".7" /><rect x="-26" y="-10" width="52" height="20" rx="10" transform="translate(61 64) rotate(45)" fill={c} fillOpacity=".92" stroke={edge} strokeOpacity=".7" /></>;
+export function Mark({ size = 42 }) { return <span className="mark" style={{ width: size, height: size }}><svg viewBox="9 9 82 82" aria-hidden="true"><Pieces /></svg></span>; }
+export const Brand = () => <p className="brand"><Mark size={46} />kordanza</p>;

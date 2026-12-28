@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useApp } from "../../../components/Provider";
 import Icon from "../../../components/Icon";
+import { Side, useWide } from "../../../components/Summary";
 import Sheet, { Currency, Money } from "../../../components/Sheet";
 import AssetsSheet from "../../../components/AssetsSheet";
 import useSave from "../../../components/useSave";
@@ -25,7 +26,7 @@ export default function Account() {
   const { items, reload, pricesAt, fx } = useApp();
   const [sheet, setSheet] = useState(null);
   const [picked, setPicked] = useState(null); // null: sin seleccionar
-  const docs = useDocs();
+  const docs = useDocs(), wide = useWide();
   const item = items.find((i) => i.account.id === id);
   if (!item) return <div className="center"><p>Esta cuenta no existe o la borraste.</p><Link className="btn" href="/">Ver mis cuentas</Link></div>;
   const { account: a, policy, txs, snaps, assets, rest } = item;
@@ -65,9 +66,9 @@ export default function Account() {
   const typos = pricesAt ? live.filter((x) => !x.live).map((x) => ({ x, hint: suggest(x.name, x.market) })).filter((t) => t.hint) : [];
 
   return (
-    <div className="shell">
+    <div className="shell"><div className={wide ? "split" : ""}>{wide && <Side current={id} />}<div>
       <div className="bar"><Link className="link" href="/"><Icon n="back" />Resumen</Link></div>
-      <main className="detail">
+      <main className={wide ? "detail one" : "detail"}>
         <section className="stick">
           <div className="top3">
             <span className="ava lg" style={{ "--k": item.color }}>{initials(a.name.replace(/^(Afore|Seguros) /, ""))}</span>
@@ -107,7 +108,7 @@ export default function Account() {
           })}</ul></details>}
           <div className="links" style={{ padding: "0 4px" }}><button className="link" onClick={() => setSheet({ is: "name" })}>Cambiar nombre</button><button className="link down" onClick={() => remove("accounts", a.id, `¿Borrar ${a.name}?`, "Se borran todos sus activos y su historial.")}>Borrar toda la cuenta</button></div>
         </div>
-      </main>
+      </main></div></div>
       {sheet?.is === "assets" && <AssetsSheet a={a} item={item} onClose={close} />}
       {sheet?.is === "values" && <ValuesSheet a={a} txs={txs} live={live} rest={rest} onClose={close} />}
       {sheet?.is === "tx" && <TxSheet key={sheet.asset + sheet.kind} a={a} item={item} live={live} rest={rest} loose={loose} start={sheet} onClose={close} onNew={() => setSheet({ is: "assets" })} />}

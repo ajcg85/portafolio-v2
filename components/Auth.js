@@ -3,11 +3,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase, errorText } from "../lib/supabase";
 import { markActive } from "../lib/leave";
-import { Mark } from "./Icon";
+import { Brand, Pieces } from "./Icon";
 import PasswordField from "./PasswordField";
 
 const TEXT = {
-  entrar: { title: "Entra a tu portafolio", button: "Entrar" },
+  entrar: { title: "Entra a tu cuenta", button: "Entrar" },
   crear: { title: "Crea tu cuenta", button: "Crear cuenta" },
   recuperar: { title: "Recupera tu contraseña", button: "Enviar enlace" },
 };
@@ -39,9 +39,10 @@ export default function Auth() {
 
   return (
     <main className="auth">
+      <svg className="big-k" viewBox="9 9 82 82" aria-hidden="true"><Pieces a="#2B2D34" b="#3F7377" c="#9A5230" edge="none" /></svg>
       <div className="say">
-        <p className="brand"><Mark /> Portafolio</p>
-        <h1>Todo tu dinero, en un solo lugar.</h1>
+        <Brand />
+        <h1>Todo tu dinero, en orden.</h1>
         <p>Bolsa, fondos, ahorro, cripto, Afore y seguros. Tú registras los datos y nunca te pediremos la contraseña de tu banco.</p>
       </div>
       <form className="card" onSubmit={submit}>
