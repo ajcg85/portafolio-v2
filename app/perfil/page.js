@@ -8,7 +8,6 @@ import Quiz, { Dims } from "../../components/Quiz";
 import { PROFILES, QUESTIONS, evaluate, reviewDate } from "../../lib/profile";
 import PasswordField from "../../components/PasswordField";
 import Sheet from "../../components/Sheet";
-import { leave as signOut } from "../../lib/leave";
 import { supabase, errorText } from "../../lib/supabase";
 import { day } from "../../lib/ui";
 
@@ -34,7 +33,6 @@ function Profile() {
         <details><summary>Tus respuestas</summary><dl className="card facts">{QUESTIONS.map((q) => <div key={q.id} style={{ display: "grid", gap: 2 }}><dt>{q.text}</dt><dd style={{ textAlign: "left" }}>{q.options[answers[q.id]] ?? "Sin respuesta"}</dd></div>)}</dl></details>
         <section className="card stack"><div><h3>Tu cuenta</h3><p className="hint">Te registraste con</p><p style={{ overflowWrap: "anywhere" }}>{user.email}</p></div>
           <button className="btn" onClick={() => setChange(true)}>Cambiar contraseña</button>
-          <button className="btn" onClick={() => signOut()}>Salir</button>
           <p className="fine">Si pasan 20 minutos sin actividad, tu sesión se cierra sola.</p></section>
         <p className="fine">Es una guía para conocerte, no una recomendación de inversión.</p>
       </main><Dock />{change && <Change email={user.email} onClose={() => setChange(false)} onDone={() => { setChange(false); setToast("Contraseña actualizada"); }} />}</div>

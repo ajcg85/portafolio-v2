@@ -11,13 +11,14 @@ import Icon from "../components/Icon";
 import ProfileCard from "../components/ProfileCard";
 import { byType, total, totalGain, upcoming } from "../lib/calc";
 import { horizon } from "../lib/horizon";
+import { leave } from "../lib/leave";
 import { reviewDate } from "../lib/profile";
 import { KINDS, TYPES, color, day, initials, money, pct, signed, today } from "../lib/ui";
 
 const RISKY = ["accion", "etf", "fibra", "cripto"];
 
 export default function Home() {
-  const { data, items, fx, error, pricesAt } = useApp();
+  const { data, items, fx, udi, error, pricesAt } = useApp();
   const router = useRouter();
   const [view, setView] = useState("place");
   const [adding, setAdding] = useState(false);
@@ -39,7 +40,8 @@ export default function Home() {
 
   return (
     <div className="shell">
-      <h1 className="title">Hola, {data.profile.display_name}</h1>
+      <header className="hello"><h1>Hola, {data.profile.display_name}</h1><button className="btn small" onClick={() => leave()}><Icon n="exit" />Salir</button></header>
+      {fx > 0 && <dl className="rates"><div><dt>Dólar</dt><dd>{money(fx)}</dd></div>{udi && <div><dt>UDI</dt><dd>{money(udi, "MXN", 4)}</dd></div>}</dl>}
       {error && <p className="note bad" role="alert">{error}</p>}
       {items.length === 0 ? <main className="narrow stack">
         <section className="card stack"><h2>Agrega tu primera cuenta</h2><p className="hint">Elige dónde inviertes y dinos qué tienes dentro. Con una basta para empezar.</p><button className="btn primary" onClick={() => setAdding(true)}>Agregar cuenta</button></section>
@@ -66,13 +68,14 @@ export default function Home() {
                   {i.gain !== null ? <small className={i.gain < 0 ? "down" : "up"}>{signed(i.gain, i.account.currency)}</small> : mxn > 0 && i.value > 0 && <small>{((toMxn(i) / mxn) * 100).toFixed(1)}% del total</small>}</span>
                 <Icon n="next" className="chev" /></Link></li>); })}</ul>
             : <ul className="card rows">{typed.map((t) => <li key={t.id} className="row" style={{ minHeight: 54 }}><i className="dot" style={{ "--k": t.color }} /><span className="grow">{t.name}</span><span className="end"><b>{t.text}</b><small>{((t.value / mxn) * 100).toFixed(1)}%</small></span></li>)}</ul>}
-            {fx && items.some((i) => i.account.currency === "USD" || i.assets.some((a) => a.live || a.currency === "USD")) && <p className="fine">{pricesAt && `Precios de las ${new Date(pricesAt).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}, se actualizan cada 20 minutos.`} Dólar a {money(fx)}. <a href="https://www.exchangerate-api.com" rel="noreferrer" target="_blank">Rates By Exchange Rate API</a></p>}
+            {pricesAt && items.some((i) => i.assets.some((a) => a.live)) && <p className="fine">Precios de las {new Date(pricesAt).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}, se actualizan cada 20 minutos.</p>}
           </section>}
           {later.length > 0 && <Later rows={far} total={saved} all={alone ? null : saved + mxn} fx={fx} />}
           {alerts.length > 0 && <section className="sec"><h2>Fechas de tus seguros</h2><ul className="card rows">{alerts.map((a) => <li key={a.policy.id + a.label}><Link className="row" href={`/cuenta/${a.policy.account_id}`}><span className="grow"><b>{items.find((i) => i.account.id === a.policy.account_id)?.account.name}</b><small className={a.overdue ? "down" : ""}>{a.label} {a.overdue ? "pasó el" : "el"} {day(a.date)}</small></span><Icon n="next" className="chev" /></Link></li>)}</ul></section>}
           {Profile()}
         </div>
       </main>}
+      {fx > 0 && <p className="fine source"><span>El dólar se actualiza una vez al día.</span><a href="https://www.exchangerate-api.com" rel="noreferrer" target="_blank">Rates By Exchange Rate API</a>{udi && <span>UDI: Banco de México.</span>}</p>}
       <Dock />
       {adding && <AddAccount onClose={() => setAdding(false)} />}
     </div>

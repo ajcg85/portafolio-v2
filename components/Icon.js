@@ -3,6 +3,7 @@ const P = {
   coin: "M12 21a9 9 0 100-18 9 9 0 000 18zM10 8v8M10 8h3a2 2 0 010 4h-3 3.5a2 2 0 010 4H10", sun: "M12 16a4 4 0 100-8 4 4 0 000 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
   leaf: "M5 21c0-9 5-15 15-16 0 11-5 15-11 15-2 0-3-1-3-1M5 21c2-5 5-8 9-10", shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z", dots: "M5 12h.01M12 12h.01M19 12h.01",
   home: "M12 3a9 9 0 109 9h-9V3zM16 3.5A9 9 0 0120.5 8H16V3.5z", person: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.5-6 8-6s8 2 8 6", gear: "M4 7h10M18 7h2M4 17h2M10 17h10M16 9a2 2 0 100-4 2 2 0 000 4zM8 19a2 2 0 100-4 2 2 0 000 4z",
+  exit: "M14 4H6a2 2 0 00-2 2v12a2 2 0 002 2h8M10 12h10M16 8l4 4-4 4",
   plus: "M12 5v14M5 12h14", swap: "M7 4v16M7 4L3 8M7 4l4 4M17 20V4M17 20l4-4M17 20l-4-4", refresh: "M20 11a8 8 0 10-2 6M20 5v6h-6", back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", close: "M6 6l12 12M18 6L6 18", check: "M5 13l4 4L19 7", edit: "M4 20l1-4L16 5l3 3L8 19l-4 1z",
 };
 export default function Icon({ n, className = "" }) { return <svg className={"i " + className} viewBox="0 0 24 24" aria-hidden="true"><path d={P[n]} /></svg>; }

@@ -4,9 +4,9 @@ const u=await person('Sesi'),{p,S}=u;const body=()=>p.innerText('body'),has=asyn
 await u.enter();await p.goto(B+'/perfil');await has('perfil muestra el correo','sesi@x.test');await p.screenshot({path:D+'/s2.png',fullPage:true});
 await p.click('text=Cambiar contraseña');await S.locator('[name=actual]').fill('equivocada');await S.locator('[name=nueva]').fill('Nueva-clave-2');await p.screenshot({path:D+'/s3.png'});await S.getByText('Guardar contraseña').click();await has('pide la actual correcta','Tu contraseña actual no es correcta');
 await S.locator('[name=actual]').fill('Clave-larga-1');await S.getByText('Guardar contraseña').click();await has('cambia','Contraseña actualizada');
-await p.getByRole('button',{name:'Salir'}).click();await has('salir cierra','Entra a tu portafolio');ok('sin datos en pantalla',!(await body()).includes('sesi@x.test'));
+ok('perfil ya no tiene Salir',await p.getByRole('button',{name:'Salir'}).count()===0);await p.goto(B);await has('inicio','Hola');await p.getByRole('button',{name:'Salir'}).click();await has('salir cierra','Entra a tu portafolio');ok('sin datos en pantalla',!(await body()).includes('sesi@x.test'));
 const login=async c=>{await p.fill('[type=email]','sesi@x.test');await p.fill('[type=password]',c);await p.click('button.primary')};
-await login('Clave-larga-1');await has('la anterior ya no sirve','Correo o contraseña incorrectos');await login('Nueva-clave-2');await has('la nueva si','Tu perfil');
+await login('Clave-larga-1');await has('la anterior ya no sirve','Correo o contraseña incorrectos');await login('Nueva-clave-2');await has('la nueva si','Hola');
 await p.clock.install();await p.goto(B);await has('entra','Hola');await p.clock.runFor(10*60000);await p.mouse.move(50,50);await p.mouse.move(90,90);await p.clock.runFor(15*60000);ok('con actividad sigue abierta',(await body()).includes('Hola'));
 await p.clock.runFor(4.5*60000);await has('avisa antes','¿Sigues ahí?');await p.screenshot({path:D+'/s4.png'});await S.getByText('Seguir aquí').click();await p.clock.runFor(5*60000);ok('seguir aqui la mantiene',(await body()).includes('Hola'));
 await p.clock.runFor(16*60000);await has('cierra sola','pasaron 20 minutos sin actividad');await p.screenshot({path:D+'/s5.png'});

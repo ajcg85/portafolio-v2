@@ -102,6 +102,16 @@ export function Provider({ children }) {
     return () => { stop = true; clearInterval(t); document.removeEventListener("visibilitychange", load); };
   }, [uid, want]);
 
+  // La UDI solo le sirve a quien tiene seguros o plan de retiro, que suelen estar en UDIS.
+  const [udi, setUdi] = useState(null);
+  const needsUdi = !!data?.accounts.some((a) => a.kind === "seguro" || a.kind === "ppr");
+  useEffect(() => {
+    if (!needsUdi) return setUdi(null);
+    let stop = false;
+    fetch("/api/udi").then((r) => (r.ok ? r.json() : null)).then((d) => { if (!stop) setUdi(d?.udi || null); }).catch(() => {});
+    return () => { stop = true; };
+  }, [needsUdi]);
+
   // Aviso breve de lo que se guardo
   const [toast, setToast] = useState("");
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 5000); return () => clearTimeout(t); }, [toast]);
@@ -138,5 +148,5 @@ export function Provider({ children }) {
   const accepted = CONSENTS.every((c) => data.consents.some((x) => x.document === c.document && x.version === c.version));
   if (!accepted || !data.profile) return <Welcome userId={uid} profile={data.profile} onDone={reload} />;
   if (!data.profile.profiled_at) return <Quiz userId={uid} onDone={reload} />;
-  return <Ctx.Provider value={{ user, data, items, fx, reload, error, setToast, pricesAt: quotes.at }}>{children}{left !== null && <Sheet title="¿Sigues ahí?" onClose={() => { markActive(); setLeft(null); }}><div className="stack"><p style={{ textAlign: "center" }} role="timer">Por seguridad, cerraremos tu sesión en {left} {left === 1 ? "segundo" : "segundos"}.</p><button className="btn primary" onClick={() => { markActive(); setLeft(null); }}>Seguir aquí</button><button className="btn" onClick={() => leave()}>Salir</button></div></Sheet>}{toast && <p className="toast" role="status"><Icon n="check" />{toast}</p>}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, data, items, fx, udi, reload, error, setToast, pricesAt: quotes.at }}>{children}{left !== null && <Sheet title="¿Sigues ahí?" onClose={() => { markActive(); setLeft(null); }}><div className="stack"><p style={{ textAlign: "center" }} role="timer">Por seguridad, cerraremos tu sesión en {left} {left === 1 ? "segundo" : "segundos"}.</p><button className="btn primary" onClick={() => { markActive(); setLeft(null); }}>Seguir aquí</button><button className="btn" onClick={() => leave()}>Salir</button></div></Sheet>}{toast && <p className="toast" role="status"><Icon n="check" />{toast}</p>}</Ctx.Provider>;
 }
