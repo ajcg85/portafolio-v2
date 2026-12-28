@@ -46,9 +46,10 @@ export default function AddAccount({ onClose }) {
         p_contributed: plain && f.contributed !== "" ? Number(f.contributed) : null, p_value: plain && f.value !== "" ? Number(f.value) : null,
         p_as_of: today(), p_policy: seguro ? cleanPolicy(f.policy) : null, p_assets: detail ? got.items : null,
       });
+      if (error?.code === "23505") { await reload(); throw Object.assign(new Error(), { text: "Ya tenías esta institución. Agrégalo ahí." }); } // la creó en otra pestaña
       if (error) throw error;
       await reload(); onClose(); setToast(`Guardado en ${f.name.trim()}`); router.push("/");
-    } catch (err) { setError(errorText(err)); setBusy(false); }
+    } catch (err) { setError(err.text || errorText(err)); setBusy(false); }
   };
 
   if (!kind) return (
