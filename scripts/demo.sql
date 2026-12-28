@@ -2,7 +2,7 @@
 -- Solo toca esa cuenta. El usuario se crea desde la app; aqui no hay contrasenas.
 do $$
 declare
-  u uuid; acc uuid; ast uuid; c jsonb; a jsonb; m jsonb; d0 date := current_date - 400;
+  u uuid; acc uuid; ast uuid; c jsonb; a jsonb; m jsonb; d0 date;
   spec jsonb := '[
   {"i":"gbm","n":"GBM","k":"bolsa","assets":[
     {"n":"AAPL","t":"accion","m":"us","c":"USD","q":12,"cost":2820,"v":5185.05,"mv":[["compra",120,894,3],["dividendo",45,11.7,null,"USD"]]},
@@ -35,6 +35,8 @@ declare
   {"i":"seg-metlife","n":"MetLife","k":"seguro","p":["vida",2000000,48500,18400,95]},
   {"i":"seg-gnp","n":"GNP Seguros","k":"seguro","p":["gastos_medicos",50000000,null,26900,40]}]';
 begin
+  perform set_config('timezone', 'America/Mexico_City', true); -- la base usa UTC
+  d0 := current_date - 400;
   select id into strict u from auth.users where email = 'demo@ajcg.com.mx';
   perform set_config('request.jwt.claims', jsonb_build_object('sub', u, 'role', 'authenticated')::text, true);
   delete from public.accounts where user_id = u;
