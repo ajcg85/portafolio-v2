@@ -37,12 +37,12 @@ export default function Settings() {
 
   return (
     <div className="shell"><h1 className="title narrow">Ajustes</h1>
-      <main className="narrow stack">
+      <main className="narrow duo"><div className="stack">
         <section className="card stack"><div><h3>{data.profile.display_name}</h3><p className="hint" style={{ overflowWrap: "anywhere" }}>{user.email}</p></div><button className="btn" onClick={() => setChange(true)}>Cambiar contraseña</button><button className="btn" onClick={() => leave()}>Salir</button><p className="fine">Si pasan 20 minutos sin actividad, tu sesión se cierra sola.</p></section>
         <section className="card stack"><div><h3>Tus datos</h3><p className="hint">Descarga todo lo que has registrado.</p></div><button className="btn" onClick={download}>Descargar mis datos</button><p className="fine"><Link href="/privacidad">Privacidad</Link> <Link href="/terminos">Términos</Link></p></section>
-        <section className="card"><label className="choice"><input type="checkbox" checked={!!data.profile.stats_ok_at} onChange={toggleStats} /><span><b>Participar en estadísticas de grupo</b><small>Usamos tu institución y tipo de producto, nunca tus montos ni quién eres. Podemos vender esas estadísticas a instituciones financieras.</small></span></label></section>
+        <section className="card"><label className="choice"><input type="checkbox" checked={!!data.profile.stats_ok_at} onChange={toggleStats} /><span><b>Participar en estadísticas de grupo</b><small>Usamos tu institución y tipo de producto, nunca tus montos ni quién eres. Podemos vender esas estadísticas a instituciones financieras.</small></span></label></section></div><div className="stack">
         <Danger title="Empezar de cero" text="Se borran todas tus cuentas, activos y movimientos. Conservas tu usuario y tu perfil. No se puede deshacer." action="Borrar todas mis cuentas" run={clear} />
-        <Danger title="Borrar mi usuario" text="Se borran tu usuario, tus cuentas y todo el historial. No se puede deshacer." action="Borrar mi usuario" run={wipe} />
+        <Danger title="Borrar mi usuario" text="Se borran tu usuario, tus cuentas y todo el historial. No se puede deshacer." action="Borrar mi usuario" run={wipe} /></div>
       </main><Dock />{change && <ChangePassword email={user.email} onClose={() => setChange(false)} onDone={() => { setChange(false); setToast("Contraseña actualizada"); }} />}</div>
   );
 }
