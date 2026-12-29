@@ -20,11 +20,17 @@ const quieto=(u)=>p.waitForSelector(u==='/'?'.donut':u==='/perfil'?'.peak':u==='
 const revisa=async(w,u,de)=>{n++;const o=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);if(o>0)no('desborde',w,u,de,o);if(!await titulo())no('titulo desalineado',w,u,de);const d=await dock();if(d&&!d.alineado)no('menu desalineado',w,u,de)};
 for(const[w,h]of M){await p.setViewportSize({width:w,height:h});for(const u of P){await p.goto(B+u);await quieto(u);await p.waitForTimeout(250);await revisa(w,u,'arriba');
  for(const y of[150,300,500,800,1300]){await p.evaluate(v=>scrollTo(0,v),y);await p.waitForTimeout(40);n++;const r=await hits();if(r.length)no('encimado',w,u,y,r.slice(0,3))}
- await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(80);const lejos=await p.evaluate(()=>document.documentElement.scrollHeight-innerHeight);
- if(lejos>300){await p.evaluate(()=>scrollTo(0,160));await p.waitForTimeout(350);let d=await dock();if(d&&d.visible)no('el menu no se quita al bajar',w,u);await p.evaluate(()=>scrollTo(0,120));await p.waitForTimeout(350);d=await dock();if(d&&!d.visible)no('el menu no vuelve al subir',w,u)}
+ for(const y of[0,160,120,600,500]){await p.evaluate(v=>scrollTo(0,v),y);await p.waitForTimeout(60);const d=await dock();if(d&&!d.visible)no('el menu se oculta',w,u,y)}
  await p.evaluate(()=>scrollTo(0,99999));await p.waitForTimeout(350);const f=await dock();if(f&&!f.visible)no('sin menu al final',w,u);if(f&&f.tapa.length)no('menu tapa al final',w,u,f.tapa)}}
 // Abrir, girar y cerrar el Duo sin recargar.
 for(const u of P){await p.setViewportSize({width:382,height:580});await p.goto(B+u);await quieto(u);await p.evaluate(()=>scrollTo(0,200));for(const[w,h]of[[669,825],[951,543],[669,825],[382,580]]){await p.setViewportSize({width:w,height:h});await p.waitForTimeout(350);await revisa(w,u,'al abrir o cerrar');const d=await dock();if(d&&!d.visible)no('menu perdido al abrir o cerrar',w,u)}}
+// Duo abierto con hora, wifi y camara a la derecha (84) o a la izquierda si se gira: nada debe quedar debajo.
+const cdp=await p.context().newCDPSession(p);
+for(const lado of['right','left']){await p.setViewportSize({width:951,height:669});await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{top:0,topMax:0,bottom:34,bottomMax:34,left:0,leftMax:0,right:0,rightMax:0,[lado]:84,[lado+'Max']:84}});
+ for(const u of P){await p.goto(B+u);await quieto(u);await p.waitForTimeout(300);await revisa(951,u,'margen '+lado);const t=await p.evaluate(l=>[...document.querySelectorAll('main *,header *,.dock *,h1')].filter(e=>{if(e.ownerSVGElement)return false;const r=e.getBoundingClientRect();return r.width&&(l==='right'?r.right>innerWidth-83:r.left<83)}).map(e=>e.className||e.tagName).slice(0,4),lado);if(t.length)no('bajo la hora del Duo',u,lado,t);
+ const f=await p.evaluate(()=>{const m=[...document.querySelectorAll('main,main .split')].find(e=>getComputedStyle(e).display==='grid'&&getComputedStyle(e).gridTemplateColumns.split(' ').length===2);if(!m)return null;const x=[...m.children].map(e=>e.getBoundingClientRect()).filter(r=>r.width);return x.some(r=>r.left<innerWidth/2-10&&r.right>innerWidth/2+10&&r.width<innerWidth*.7)});if(f)no('contenido sobre el doblez',u,lado);
+ if(process.env.FOTOS&&lado==='right'){await p.evaluate(()=>scrollTo(0,150));await p.waitForTimeout(150);await p.screenshot({path:D+'/y'+P.indexOf(u)+'.png'})}}}
+await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{}});
 if(process.env.FOTOS)for(const[w,h]of[[951,543],[669,825]])for(const u of['/perfil','/ajustes']){await p.setViewportSize({width:w,height:h});await p.goto(B+u);await quieto(u);await p.waitForTimeout(500);await p.screenshot({path:D+'/x'+w+u.slice(1)+'.png'})}
 if(errs.length)no('errores del navegador',errs);
 console.log('revisiones',n,bad?bad+' FALLAS':'TODO BIEN');await b.close()})().catch(e=>{console.log('ERR',e.message);process.exit(1)});
