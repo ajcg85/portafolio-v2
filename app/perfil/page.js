@@ -3,59 +3,44 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useApp } from "../../components/Provider";
 import Dock from "../../components/Dock";
-import ProfileCard from "../../components/ProfileCard";
+import Icon from "../../components/Icon";
+import Mountain, { Meaning, Tiles } from "../../components/Mountain";
 import Quiz, { Dims } from "../../components/Quiz";
-import { PROFILES, QUESTIONS, evaluate, reviewDate } from "../../lib/profile";
-import PasswordField from "../../components/PasswordField";
 import Sheet from "../../components/Sheet";
-import { supabase, errorText } from "../../lib/supabase";
+import { useSummary } from "../../components/Summary";
+import { QUESTIONS, evaluate, reviewDate } from "../../lib/profile";
 import { day } from "../../lib/ui";
+
+const RISKY = ["accion", "etf", "fibra", "cripto"];
 
 export default function Page() { return <Suspense><Profile /></Suspense>; }
 
 function Profile() {
-  const { user, data, reload, setToast } = useApp();
-  const [change, setChange] = useState(false);
+  const { user, data, reload } = useApp();
+  const { mxn, types, far } = useSummary();
   const router = useRouter();
+  const [open, setOpen] = useState(false);
   const [quiz, setQuiz] = useState(useSearchParams().get("nuevo") === "1");
   const p = data.profile, answers = p.questionnaire?.answers || {}, result = evaluate(answers);
   const review = reviewDate(p.profiled_at), due = review <= new Date();
   const leave = () => { setQuiz(false); router.replace("/perfil"); };
   if (quiz) return <Quiz userId={user.id} onCancel={leave} onDone={async () => { await reload(); leave(); }} />;
   const iso = (d) => new Date(d).toLocaleDateString("sv-SE");
+  const risky = mxn > 0 ? Math.round((RISKY.reduce((s, k) => s + (types[k] || 0), 0) / mxn) * 100) : null;
   return (
     <div className="shell"><h1 className="title narrow">Tu perfil</h1>
-      <main className="narrow stack">
-        <ProfileCard profile={p.risk_profile}><p><b>Cuida esto:</b> {PROFILES[p.risk_profile].watch}</p></ProfileCard>
-        {result && <Dims result={result} />}
-        <section className="card stack"><div><h3>{due ? "Es momento de revisarlo" : "Próxima revisión"}</h3><p className="hint">Lo hiciste el {day(iso(p.profiled_at))}. {due ? "Ya pasaron 6 meses." : `Te toca revisarlo el ${day(iso(review))}. Si antes cambia tu trabajo, tus deudas o tus planes, hazlo de una vez.`}</p></div>
-          <button className={due ? "btn primary" : "btn"} onClick={() => setQuiz(true)}>Volver a contestar</button></section>
-        <details><summary>Tus respuestas</summary><dl className="card facts">{QUESTIONS.map((q) => <div key={q.id} style={{ display: "grid", gap: 2 }}><dt>{q.text}</dt><dd style={{ textAlign: "left" }}>{q.options[answers[q.id]] ?? "Sin respuesta"}</dd></div>)}</dl></details>
-        <section className="card stack"><div><h3>Tu cuenta</h3><p className="hint">Te registraste con</p><p style={{ overflowWrap: "anywhere" }}>{user.email}</p></div>
-          <button className="btn" onClick={() => setChange(true)}>Cambiar contraseña</button>
-          <p className="fine">Si pasan 20 minutos sin actividad, tu sesión se cierra sola.</p></section>
+      <main className="narrow stack" style={{ gap: 16 }}>
+        <Mountain profile={p.risk_profile} onOpen={() => setOpen(true)} />
+        <Tiles answers={answers} />
+        {risky !== null && <section className="card share"><p><b>Tu dinero hoy</b>{far.length > 0 && <small>Sin contar lo de largo plazo</small>}</p>
+          <div className="two-bar" aria-hidden="true"><i style={{ flexGrow: risky }} /><i style={{ flexGrow: 100 - risky }} /></div>
+          <ul><li><i /><span>Acciones, ETF, FIBRAs y cripto</span><b>{risky}%</b></li><li><i /><span>Todo lo demás</span><b>{100 - risky}%</b></li></ul></section>}
+        <section className="card next"><Icon n="calendar" /><p><small>{due ? "Ya pasaron 6 meses" : "Próxima revisión"}</small><b>{due ? "Es momento de revisarlo" : day(iso(review))}</b></p>
+          <button className={due ? "btn small primary" : "btn small"} onClick={() => setQuiz(true)}>Volver a contestar</button></section>
+        <details><summary>Tus respuestas<Icon n="next" /></summary><dl className="card facts">{QUESTIONS.map((q) => <div key={q.id} style={{ display: "grid", gap: 2 }}><dt>{q.text}</dt><dd style={{ textAlign: "left" }}>{q.options[answers[q.id]] ?? "Sin respuesta"}</dd></div>)}</dl></details>
         <p className="fine">Es una guía para conocerte, no una recomendación de inversión.</p>
-      </main><Dock />{change && <Change email={user.email} onClose={() => setChange(false)} onDone={() => { setChange(false); setToast("Contraseña actualizada"); }} />}</div>
+      </main><Dock />
+      {open && <Sheet title="Tu nivel de riesgo" onClose={() => setOpen(false)}><div className="stack"><Mountain profile={p.risk_profile} /><Meaning profile={p.risk_profile} />{result && <Dims result={result} />}<p className="fine">Lo contestaste el {day(iso(p.profiled_at))}. Si cambia tu trabajo, tus deudas o tus planes, vuelve a contestarlo.</p></div></Sheet>}
+    </div>
   );
-}
-
-function Change({ email, onClose, onDone }) {
-  const [old, setOld] = useState(""), [password, setPassword] = useState("");
-  const [error, setError] = useState(""), [busy, setBusy] = useState(false);
-  const save = async (e) => {
-    e.preventDefault(); setError(""); setBusy(true);
-    // Pide la actual para que nadie la cambie si encuentra la sesion abierta.
-    const check = await supabase.auth.signInWithPassword({ email, password: old });
-    const { error } = check.error ? check : await supabase.auth.updateUser({ password });
-    setBusy(false);
-    if (error) return setError(check.error?.code === "invalid_credentials" ? "Tu contraseña actual no es correcta." : errorText(error));
-    await supabase.auth.signOut({ scope: "others" });
-    onDone();
-  };
-  return <Sheet title="Cambiar contraseña" onClose={onClose}><form onSubmit={save}><div className="card stack">
-    <label>Contraseña actual<input name="actual" type="password" required autoComplete="current-password" value={old} onChange={(e) => setOld(e.target.value)} /></label>
-    <PasswordField label="Contraseña nueva" value={password} onChange={setPassword} />
-    <p className="fine">Se cerrará tu sesión en otros dispositivos.</p></div>
-    {error && <p className="note bad" role="alert">{error}</p>}
-    <button className="btn primary" disabled={busy}>{busy ? "Un momento…" : "Guardar contraseña"}</button></form></Sheet>;
 }

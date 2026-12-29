@@ -45,6 +45,9 @@ export function Hero({ s }) {
   </section>;
 }
 
+// Cuanto pesa cada una en el total.
+const Weight = ({ part, color }) => <div className="weight" aria-hidden="true"><i style={{ width: `${Math.max(1.5, part * 100)}%`, background: color }} /></div>;
+
 export function Places({ s, current }) {
   const { items, pricesAt } = useApp();
   const { view, mxn, toMxn, sorted, typed } = s;
@@ -55,8 +58,8 @@ export function Places({ s, current }) {
         <span className="grow"><b>{i.account.name}</b><small>{live.length ? live.slice(0, 2).map((x) => x.name).join(", ") + (live.length > 2 ? ` y ${live.length - 2} más` : "") : KINDS[i.account.kind].label}</small></span>
         <span className="end"><b>{i.account.kind === "seguro" && !i.value ? "Protección" : money(i.value, i.account.currency)}</b>
           {i.gain !== null ? <small className={i.gain < 0 ? "down" : "up"}>{signed(i.gain, i.account.currency)}</small> : mxn > 0 && i.value > 0 && <small>{((toMxn(i) / mxn) * 100).toFixed(1)}% del total</small>}</span>
-        <Icon n="next" className="chev" /></Link></li>); })}</ul>
-    : <ul className="card rows">{typed.map((t) => <li key={t.id} className="row" style={{ minHeight: 54 }}><i className="dot" style={{ "--k": t.color }} /><span className="grow">{t.name}</span><span className="end"><b>{t.text}</b><small>{((t.value / mxn) * 100).toFixed(1)}%</small></span></li>)}</ul>}
+        <Icon n="next" className="chev" /></Link>{mxn > 0 && toMxn(i) > 0 && <Weight part={toMxn(i) / mxn} color={i.color} />}</li>); })}</ul>
+    : <ul className="card rows">{typed.map((t) => <li key={t.id}><div className="row" style={{ minHeight: 54 }}><i className="dot" style={{ "--k": t.color }} /><span className="grow">{t.name}</span><span className="end"><b>{t.text}</b><small>{((t.value / mxn) * 100).toFixed(1)}%</small></span></div><Weight part={t.value / mxn} color={t.color} /></li>)}</ul>}
     {pricesAt && items.some((i) => i.assets.some((a) => a.live)) && <p className="fine">Precios de las {new Date(pricesAt).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}, se actualizan cada 20 minutos.</p>}
   </section>;
 }

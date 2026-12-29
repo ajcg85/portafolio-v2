@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
 import { supabase, errorText } from "../lib/supabase";
-import { PROFILES, QUESTIONS, VERSION, evaluate } from "../lib/profile";
-import ProfileCard from "./ProfileCard";
+import { QUESTIONS, VERSION, evaluate } from "../lib/profile";
+import Mountain, { Meaning } from "./Mountain";
 import Icon from "./Icon";
 
 export default function Quiz({ userId, onDone, onCancel }) {
@@ -29,7 +29,8 @@ export default function Quiz({ userId, onDone, onCancel }) {
       {result ? (
         <div className="stack">
           <h1>Este es tu perfil</h1>
-          <ProfileCard profile={result.profile}><p><b>Cuida esto:</b> {PROFILES[result.profile].watch}</p></ProfileCard>
+          <Mountain profile={result.profile} />
+          <Meaning profile={result.profile} />
           <Dims result={result} />
           {error && <p className="note bad" role="alert">{error}</p>}
           <button className="btn primary" disabled={busy} onClick={save}>{busy ? "Guardando…" : "Guardar mi perfil"}</button>
