@@ -7,7 +7,7 @@ http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d).on('end',async()=>{
  const h={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*','access-control-expose-headers':'*','content-type':'application/json'};const send=(c,o)=>{r.writeHead(c,h);r.end(o===undefined?'':JSON.stringify(o))};
  if(q.method=='OPTIONS')return send(200,{});const u=new URL(q.url,'http://x'),j=b?JSON.parse(b):null,P=u.searchParams;
  if(u.pathname.startsWith('/auth/v1')){const p=u.pathname.slice(9);
-  if(p=='signup'){try{const x=(await pool.query('insert into auth.users(email,pw) values($1,$2) returning *',[j.email,j.password])).rows[0];return send(200,sess(x))}catch{return send(422,{error_code:'user_already_exists',message:'x'})}}
+  if(p=='signup'){try{if(!j.email.startsWith('sininvitacion'))await pool.query('insert into private.beta_invites(email) values(lower($1)) on conflict do nothing',[j.email]);const x=(await pool.query('insert into auth.users(email,pw) values($1,$2) returning *',[j.email,j.password])).rows[0];return send(200,sess(x))}catch(e){if(/sin_invitacion/.test(e.message))return send(500,{code:500,error_code:'unexpected_failure',msg:'Database error saving new user'});return send(422,{error_code:'user_already_exists',message:'x'})}}
   if(p=='token'){const x=(await pool.query('select * from auth.users where email=$1 and pw=$2',[j.email,j.password])).rows[0];return x?send(200,sess(x)):send(400,{error_code:'invalid_credentials',message:'x'})}
   if(p=='user'&&q.method=='PUT'&&uid(q)){await pool.query('update auth.users set pw=$1 where id=$2',[j.password,uid(q)]);return send(200,{id:uid(q)})}
   return p=='logout'?send(204):uid(q)?send(200,{id:uid(q)}):send(401,{})}

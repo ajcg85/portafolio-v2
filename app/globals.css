@@ -7,7 +7,7 @@ html{-webkit-text-size-adjust:100%}
 body{background:var(--bg);color:var(--ink);font:400 17px/1.41 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
 h1,h2,.brand,.mid strong,.big,.later .top strong,summary{font-family:var(--display);font-variant-numeric:proportional-nums}h1{font-size:32px;line-height:1.1;font-weight:700;letter-spacing:-.04em;text-wrap:balance}h2{font-size:22px;line-height:1.2;font-weight:700;letter-spacing:-.03em}h3{font-size:17px;font-weight:600}
 ul{list-style:none;padding:0}a{color:var(--accent);text-decoration:none}small,.hint{font-size:15px;color:var(--soft)}small{display:block;font-weight:400}b,strong{font-weight:600}.fine{font-size:13px;color:var(--soft);display:flex;gap:4px 14px;flex-wrap:wrap}
-button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;padding:0;text-align:inherit}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;padding:0;text-align:inherit}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .up{color:var(--up)}.down{color:var(--down)}svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .center{min-height:70vh;display:grid;place-content:center;justify-items:center;gap:16px;padding:20px;text-align:center}
@@ -19,6 +19,7 @@ form,.stack{display:grid;gap:20px;align-content:start}
 .link{color:var(--accent);font-weight:600;min-height:44px;display:inline-flex;align-items:center}.link.down{color:var(--down)}.links{display:flex;flex-wrap:wrap;gap:0 22px}
 label{display:grid;gap:8px;font-size:15px;font-weight:500;align-content:start}label small{font-size:13px}
 input:not([type=radio],[type=checkbox]),select,.money{width:100%;min-width:0;min-height:50px;border:1px solid transparent;border-radius:12px;background:var(--fill);padding:0 14px;font-size:17px;font-weight:400;appearance:none;-webkit-appearance:none}
+textarea{width:100%;border:1px solid transparent;border-radius:12px;background:var(--fill);padding:12px 14px;font-size:17px;font-weight:400;line-height:1.4;resize:vertical}
 .sheet .card input:not([type=radio],[type=checkbox]){background:var(--fill)}
 select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='18' fill='none' stroke='%238E8E99' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6l4-4 4 4M2 12l4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:34px}
 .money{display:flex;align-items:center;gap:6px;color:var(--soft)}.money input:not(#_){border:0;background:none;padding:0;min-height:48px;flex:1;color:var(--ink);outline:0}.money:focus-within{outline:3px solid var(--accent);outline-offset:1px}

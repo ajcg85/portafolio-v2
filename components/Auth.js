@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase, errorText } from "../lib/supabase";
+import { BETA } from "../lib/plan";
 import { markActive } from "../lib/leave";
 import { Brand, Pieces } from "./Icon";
 import PasswordField from "./PasswordField";
@@ -30,7 +31,7 @@ export default function Auth() {
       const res = mode === "entrar" ? await supabase.auth.signInWithPassword({ email, password })
         : mode === "crear" ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo: home } })
         : await supabase.auth.resetPasswordForEmail(email, { redirectTo: home + "/nueva-clave" });
-      if (res.error) setMsg({ bad: true, text: errorText(res.error) });
+      if (res.error) setMsg({ bad: true, text: mode === "crear" && BETA && res.error.status === 500 ? "No pudimos crear tu cuenta. Por ahora solo entra quien tiene invitación: usa el mismo correo con el que te invitamos." : errorText(res.error) });
       else if (mode === "crear" && !res.data.session) setMsg({ text: "Te enviamos un enlace. Ábrelo para activar tu cuenta. Si ya tenías una, entra con tu contraseña." });
       else if (mode === "recuperar") setMsg({ text: "Si ese correo tiene cuenta, recibirás un enlace para cambiar la contraseña." });
     } catch (err) { setMsg({ bad: true, text: errorText(err) }); }
@@ -47,6 +48,7 @@ export default function Auth() {
       </div>
       <form className="card" onSubmit={submit}>
         <h2>{TEXT[mode].title}</h2>
+        {mode === "crear" && BETA && <p className="hint">Estamos en beta cerrada. Usa el correo con el que te invitamos.</p>}
         <label>Correo<input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         {mode === "crear" && <PasswordField value={password} onChange={setPassword} />}
         {mode === "entrar" && <label>Contraseña<input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>}

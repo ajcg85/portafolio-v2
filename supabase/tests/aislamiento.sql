@@ -3,6 +3,8 @@
 do $$
 declare a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); acc uuid; ids uuid[]; n int; t text; bad int := 0; r text := '';
 begin
+  begin insert into auth.users(id, email) values (gen_random_uuid(), a||'@sininvitacion.test'); bad:=bad+1; r:=r||' entra sin invitacion'; exception when others then null; end;
+  insert into private.beta_invites(email) values (a||'@prueba.test'), (b||'@prueba.test');
   insert into auth.users(id, email) values (a, a||'@prueba.test'), (b, b||'@prueba.test');
   execute 'set local role authenticated';
   perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true);
@@ -11,8 +13,11 @@ begin
   insert into public.profiles(display_name) values ('A');
   insert into public.consents(document,version) values ('terminos','1'),('lectura_ia','1');
   perform public.start_document_read('afore');
+  for n in 1..20 loop insert into public.feedback(message,place,screen) values ('hola','Resumen','390x844'); end loop;
+  begin insert into public.feedback(message,place) values ('de mas','Resumen'); bad:=bad+1; r:=r||' pasa el tope de comentarios'; exception when others then null; end;
+  begin perform 1 from private.beta_invites; bad:=bad+1; r:=r||' lee invitados'; exception when others then null; end;
   perform set_config('request.jwt.claims', json_build_object('sub',b,'role','authenticated')::text, true);
-  foreach t in array array['profiles','accounts','assets','transactions','balance_snapshots','insurance_policies','document_reads','consents'] loop
+  foreach t in array array['profiles','accounts','assets','transactions','balance_snapshots','insurance_policies','document_reads','consents','feedback'] loop
     execute format('select count(*) from public.%I', t) into n; if n <> 0 then bad := bad+1; r := r||' B lee '||t; end if;
   end loop;
   update public.accounts set name='x' where id=acc; get diagnostics n = row_count; if n<>0 then bad:=bad+1; r:=r||' B edita'; end if;

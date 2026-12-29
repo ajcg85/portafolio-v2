@@ -2,7 +2,7 @@ import Link from "next/link";
 export default function Privacy() {
   return <main className="narrow prose"><p className="note">Borrador para la beta cerrada. Falta la identidad y domicilio del responsable, y la revisión de un abogado.</p>
     <h1>Aviso de privacidad</h1>
-    <h2>Qué guardamos</h2><p>Tu correo, el nombre que elijas, tus respuestas del cuestionario y lo que tú confirmes de tus cuentas: institución, tipo de producto, montos, movimientos y seguros.</p>
+    <h2>Qué guardamos</h2><p>Tu correo, el nombre que elijas, tus respuestas del cuestionario y lo que tú confirmes de tus cuentas: institución, tipo de producto, montos, movimientos y seguros. Si nos envías un comentario, también guardamos lo que escribas y el tamaño de tu pantalla.</p>
     <h2>Para qué</h2><p>Los montos sirven solo para mostrártelos a ti. No los consultamos, salvo que nos pidas ayuda o la ley nos obligue. No vendemos ni compartimos con fines comerciales tus datos personales ni tus montos.</p>
     <h2>Tus documentos</h2><p>Si subes un estado de cuenta o una póliza, una inteligencia artificial lo lee para llenar tus datos. <b>No guardamos el archivo</b>, ni tu CURP, RFC, NSS, domicilio o números de cuenta y póliza. Solo guardamos los datos que ves y confirmas, y cuántos documentos has subido y de qué institución.</p>
     <p>La lectura la hace Anthropic, un proveedor en Estados Unidos, que recibe el documento para procesarlo. Según sus reglas, no lo usa para entrenar sus modelos sin permiso y puede conservar temporalmente contenido marcado por posible uso indebido. Puedes tapar tus datos personales antes de subirlo.</p>
